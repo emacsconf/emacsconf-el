@@ -519,6 +519,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
                         dir))))
 
 (defun emacsconf-stream-generate-in-between-page (talk &optional prev info force)
+	"Use LaTeX to generate the intro slide for TALK based on assets/in-between/_template.tex."
 	(interactive (list (emacsconf-complete-talk-info)))
 	(let* ((prev (or prev (emacsconf-previous-talk talk info)))
 				 (dir (expand-file-name "in-between" emacsconf-stream-asset-dir))
