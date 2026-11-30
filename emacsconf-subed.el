@@ -421,8 +421,8 @@ Create it if necessary."
 			(lambda (talk i)
 				(list
 				 nil
-				 (* i 5000)
-				 (1- (* i 5000))
+				 0
+				 0
 				 (emacsconf-pad-expand-intro talk)
 				 (format "#+OUTPUT: %s--intro.webm\n[[file:%s]]"
 								 (plist-get talk :file-prefix)
