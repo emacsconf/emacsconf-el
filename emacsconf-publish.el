@@ -1229,7 +1229,10 @@ Entries are sorted chronologically, with different tracks interleaved."
                              (format-time-string "%Y-%m-%d"
                                                  (plist-get (cadr day) :start-time)
                                                  emacsconf-timezone))
-                     (format-time-string "# %A %b %-e, %Y\n" (plist-get (cadr day) :start-time) emacsconf-timezone)
+                     (format-time-string "# %A %b %-e, %Y"
+																				 (plist-get (cadr day) :start-time) emacsconf-timezone)
+										 (format " (%d talks)\n"
+														 (length (cdr day)))
                      (format "[[!inline pages=\"internal(%s/schedule-%s)\" raw=\"yes\"]]" emacsconf-year (car day))
                      "\n\n"
                      (format "<div class=\"schedule\" data-start=\"%s\" data-end=\"%s\" data-tracks=\"General,Development\">\n"
