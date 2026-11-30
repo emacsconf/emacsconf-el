@@ -1570,7 +1570,10 @@ If MODIFY-FUNC is specified, use it to modify the talk."
 																			 talks))
              (files (directory-files dest))) ;emacsconf-backstage-dir  very slow right now
         (insert
-         "<html><head><meta charset=\"UTF-8\"><link rel=\"stylesheet\" href=\"/style.css\" /></head><body>"
+				 (format
+					"<html><head><title>%s %s backstage</title><meta charset=\"UTF-8\"><link rel=\"stylesheet\" href=\"/style.css\" /></head><body>"
+					emacsconf-name
+					emacsconf-year)
 				 (if (file-exists-p (expand-file-name "include-in-index.html" emacsconf-cache-dir))
              (with-temp-buffer (insert-file-contents (expand-file-name "include-in-index.html" emacsconf-cache-dir)) (buffer-string))
            "")
