@@ -1528,7 +1528,7 @@ quality of the reencoded video."))
 								    :body
 								    "${email-notes}Hi, ${name}!
 
-How are you feeling about ${conf-name}? It's coming up soon - just two weeks away.
+How are you feeling about ${conf-name}? It's coming up in a month.
 I wanted to check in with all the speakers in case things have come up.
 I have you penciled in for a live talk. In case life
 has become unexpectedly busy for you and you're not sure if
@@ -1543,7 +1543,8 @@ test things beforehand, let me know what time and date might work for
 you and I can set that up.${fill}
 
 Also, could you please take a minute to check if I pronounce your name
-correctly in the intro I recorded? The recording is at ${intro-url} ,
+correctly in the intro I recorded? It's really easy for me to re-record
+the video, so please don't hesitate to correct me! The recording is at ${intro-url} ,
 and you can also find it under \"--intro.webm\" in your talk's section
 at ${backstage-url-with-credentials} . If it needs tweaking, you can
 upload a recording to ${upload-url} (password ${upload-password}) or
@@ -1554,54 +1555,19 @@ Best regards,
 ${signature}"))
 							    ('waiting-for-prerec
 							     (list
-								    :subject "${conf-name} ${year}: gently checking in with you, also please check intro"
+								    :subject "${conf-name} ${year}: please check intro pronunciation"
 								    :body
 								    "${email-notes}Hi, ${name}!
 
-How are you feeling about ${conf-name}? It's coming up soon - just two weeks away.
-I wanted to check in with all the speakers in case things have come up.
-In case life has become unexpectedly busy for you and you're not sure if
-you want to go through with your presentation, let me know and I can adjust the schedule.
-No stress. =) ${fill}
+I'm looking forward to your presentation, especially if you can put together
+a recorded video in the next few weeks so we can caption it before it
+goes live. =) (No stress!)
 
-Option A: You can upload your presentation before the conference
-
-There might still be a little time to squeeze in processing
-presentations and possibly even captioning them. If you're getting stuck
-because you want your presentation to be totally awesome, it's okay, it
-doesn't have to be perfect. If it's too long or too short, that's cool
-too; we can manage the time around that. We'll figure things out
-together. =)
-
-You can upload your file(s) to ${upload-url} (password
-${upload-password}) and we'll get things going.${fill}
-
-Option B: You can do it live
-
-Sometimes it's easier to do a presentation live, or sometimes you're
-making last-minute tweaks and want to play the latest copy of your video
-from your own computer. We can do the presentation live over
-BigBlueButton. I plan to bring the web conference server up on Friday
-night before the conference, and I'll e-mail you the check-in
-information then so that you can test things if you like. If you want to
-test things beforehand, let me know what time and date might work for
-you and I can set that up.${fill}
-
-Option C: It's okay, you can cancel
-
-Sometimes an interesting talk idea turns out to be more challenging than
-you'd like. Sometimes life happens. If you're stressing out and you
-don't think you can make it, no worries, no need to feel embarrassed or
-guilty or anything like that. Let me know and I can update the
-schedule. We hope you'll consider proposing a talk for another
-EmacsConf!
-
-----------------
-If you're planning to go through with the talk (yay!), could you
-please take a minute to check if I pronounce your name correctly in
-the intro I recorded? The recording is at ${intro-url} , and you can
-also find it under \"--intro.webm\" in your talk's section at
-${backstage-url-with-credentials} . If it needs tweaking, you can
+Could you please take a minute to check if I pronounce your
+name correctly in the intro I recorded? It's really easy for me to re-record
+the video, so please don't hesitate to correct me! The recording is at ${intro-url}
+, and you can also find it under \"--intro.webm\" in your talk's section
+at ${backstage-url-with-credentials} . If it needs tweaking, you can
 upload a recording to ${upload-url} (password ${upload-password}) or
 e-mail me the corrections.${fill}
 
@@ -1614,22 +1580,17 @@ ${signature}"))
 								    :body
 								    "${email-notes}Hi, ${name}!
 
-Thanks again for uploading your presentation early! How are you feeling
-about ${conf-name}? It's coming up soon - just two weeks away. I wanted
-to check in with all the speakers in case things have come up. In case
-life has become unexpectedly busy for you and you're not sure if you
-want to go through with your presentation & live Q&A, let me know and I
-can adjust the schedule. No stress. =) ${fill}
-
-Since you're planning to do a live Q&A session, I'll set up a
-BigBlueButton web conference room. I plan to bring the web conference
-server up on Friday night before the conference, and I'll e-mail you the
-check-in information then so that you can test things if you like. If
-you want to test things beforehand, let me know what time and date might
-work for you and I can set that up.${fill}
+Thanks again for uploading your presentation early! Since you're
+planning to do a live Q&A session, I'll set up a BigBlueButton web
+conference room. I plan to bring the web conference server up on Friday
+night before the conference, and I'll e-mail you the check-in
+information then so that you can test things if you like. If you want to
+test things beforehand, let me know what time and date might work for
+you and I can set that up.${fill}
 
 Also, could you please take a minute to check if I pronounce your name
-correctly in the intro I recorded? The recording is at ${intro-url} ,
+correctly in the intro I recorded? It's really easy for me to re-record
+the video, so please don't hesitate to correct me! The recording is at ${intro-url} ,
 and you can also find it under \"--intro.webm\" in your talk's section
 at ${backstage-url-with-credentials} . If it needs tweaking, you can
 upload a recording to ${upload-url} (password ${upload-password}) or
@@ -1646,18 +1607,13 @@ ${signature}"))
 
 Thanks again for uploading your presentation early!
 
-How are you feeling about ${conf-name}? It's coming up soon - just two
-weeks away. I wanted to check in with all the speakers in case things
-have come up. In case life has become unexpectedly busy for you and
-you're not sure if you want to go through with your presentation &
-Q&A, let me know and I can adjust the schedule. No stress. =)${fill}
-
 Could you please take a minute to check if I pronounce your name
-correctly in the intro I recorded? The recording is at ${intro-url} ,
+correctly in the intro I recorded? It's really easy for me to re-record
+the video, so please don't hesitate to correct me! The recording is at ${intro-url} ,
 and you can also find it under \"--intro.webm\" in your talk's section
 at ${backstage-url-with-credentials} . If it needs tweaking, you can
 upload a recording to ${upload-url} (password ${upload-password}) or
-e-mail me the corrections.
+e-mail me the corrections.${fill}
 
 We'll send you check-in instructions on the Friday before the conference
 so that you'll be all set.
@@ -1674,11 +1630,12 @@ ${signature}"))
 Thanks again for uploading your presentation early!
 
 Could you please take a minute to check if I pronounce your name
-correctly in the intro I recorded? The recording is at ${intro-url} ,
+correctly in the intro I recorded? It's really easy for me to re-record
+the video, so please don't hesitate to correct me! The recording is at ${intro-url} ,
 and you can also find it under \"--intro.webm\" in your talk's section
 at ${backstage-url-with-credentials} . If it needs tweaking, you can
 upload a recording to ${upload-url} (password ${upload-password}) or
-e-mail me the corrections.
+e-mail me the corrections.${fill}
 
 You've indicated that you won't be able to attend the conference
 itself. That's cool, we'll collect questions during the conference and
@@ -1742,6 +1699,64 @@ ${signature}"))
 														(error "No intro file for %s" (plist-get talk :slug))))
 												(cdr group)
 												" , "))))))))
+
+(defun emacsconf-mail-nonpublic-recordings (&optional info)
+  "E-mail speakers for talks that have been uploaded but not published."
+  (interactive)
+	(let* ((talks
+					(emacsconf-filter-talks-by-logbook
+					 "emacsconf-mail-nonpublic-recording"
+					 (seq-filter
+						(lambda (o) (and (plist-get o :video-file)
+														 (not (plist-get o :public))
+														 (not (string= (plist-get o :qa-type) "email"))))
+						(emacsconf-publish-prepare-for-display (or info (emacsconf-get-talk-info)))))
+					)
+				 (groups (emacsconf-mail-groups talks)))
+		(dolist (group groups)
+			(emacsconf-mail-prepare
+			 (list
+				:subject "${conf-name} ${year}: Do you want to publish ${slugs} before the conference?"
+				:reply-to "emacsconf-submit@gnu.org, ${email}, ${user-email}"
+				:mail-followup-to "emacsconf-submit@gnu.org, ${email}, ${user-email}"
+				:log-note
+				"emacsconf-mail-nonpublic-recordings - sent publishing invitation"
+				:body
+				"Hello, ${speakers-short}!
+
+Two weeks to go until ${conf-name} ${year}! We're looking at a pretty full schedule, so there'll be about ${qa-duration} minutes of on-stream Q&A, but you can continue to answer questions if you like even when the talk moves off-stream.
+
+If you want, we can publish your presentation early so that if that you can refer to it in any posts you want to make online, and people can check it out and come to the Q&A with more prepared questions. Totally optional, it's okay to say no, it's okay to say yes. You can see $media-url for the talks that have been published so far. For example, the community talk is almost 1.5 hours, so yeah, that's definitely worth being able to listen to it in short bursts here and there... For other talks, it might be nice for people to have time to try out the ideas and then come to the Q&A for the discussion. It's also okay if you want to save it as a bit of a surprise.
+
+Let me know if you want me to post your presentation at ${urls} online before the conference!
+
+${signature}")
+			 (or (plist-get group :email)
+					 (plist-get (car (cdr group)) :email))
+			 (list
+				:year emacsconf-year
+				:base-url emacsconf-base-url
+				:media-url (format "%s%s/" emacsconf-media-base-url emacsconf-year)
+				:conf-name emacsconf-name
+				:user-email user-mail-address
+				:date (format-time-string "%Y-%m-%d")
+				:email (or (plist-get group :email)
+									 (plist-get (car (cdr group)) :email))
+				:urls (mapconcat (lambda (o) (plist-get o :absolute-url))
+												 (cdr group) " and ")
+				:qa-duration (let ((durations (sort (seq-uniq (mapcar (lambda (o) (plist-get o :buffer))
+																															(cdr group))))))
+											 (if (= (length durations) 1)
+													 (number-to-string (car durations))
+												 (format "%d-%d" (car durations)
+																 (car (last durations)))))
+				:speakers-short
+				(or
+				 (plist-get group :speakers-short)
+				 (plist-get (car (cdr group)) :speakers-short))
+				:signature user-full-name
+				:slugs (emacsconf-slugs (cdr group)))))
+		talks))
 
 (defun emacsconf-mail-checkin-instructions-to-all (&optional info)
 	"Draft check-in instructions for all speakers."
@@ -2666,6 +2681,7 @@ This minimizes the risk of mail delivery issues and radio silence."
 		(if missing
 				(message "Missing: %s" (string-join missing "; "))
 			(message "All sent."))))
+
 
 (provide 'emacsconf-mail)
 ;;; emacsconf-mail.el ends here
