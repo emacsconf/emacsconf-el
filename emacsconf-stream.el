@@ -614,9 +614,10 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 (defun emacsconf-stream-generate-all-checkin-pdfs (&optional info)
 	"Generate all checkins."
   (interactive)
-  (mapc #'emacsconf-stream-generate-checkin-pdf
-				(or info emacsconf-schedule-draft (emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info)))))
-				))
+	(let ((emacsconf-publishing-phase 'conference))
+		(mapc #'emacsconf-stream-generate-checkin-pdf
+					(or info emacsconf-schedule-draft (emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info)))))
+					)))
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "science") nil nil t)
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "health") nil nil t)
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "eev") nil nil t)
