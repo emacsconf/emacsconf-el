@@ -910,8 +910,8 @@ Strategies:
 
 (defun emacsconf-bbb-request (url)
 	"Return the DOM for the URL request."
-	(let* ((secret (bbb-get-env-or-error "BBB_SECRET"))
-         (api-url (bbb-get-env-or-error "BBB_API_URL"))
+	(let* ((secret (getenv "BBB_SECRET"))
+         (api-url (getenv "BBB_API_URL"))
 				 (parts (url-path-and-query
 								 (url-generic-parse-url url)))
          (checksum (secure-hash 'sha1 (concat (car parts)
@@ -920,13 +920,42 @@ Strategies:
          (full-url (format "%s%s%schecksum=%s" api-url url
 													 (if (string-match "?" url) "&" "?")
 													 checksum))
-         (url-automatic-caching nil)
 				 data)
 		(with-current-buffer (url-retrieve-synchronously full-url)
-			;; Jump past the HTTP response headers to get the body
 			(goto-char (point-min))
-			(re-search-forward "\r?\n\r?\n" nil t)
+			(re-search-forward "^$")
 			(xml-parse-region (point) (point-max)))))
+
+(defun emacsconf-bbb-register-recording-hook ()
+  "Register the recording hook."
+  (emacsconf-bbb-request (format "hooks/create?callbackURL=%s&eventID=meeting-recording-started,meeting-recording-stopped,meeting-ended"
+										(url-hexify-string "http://127.0.0.1:8787/bbb-hook"))
+						))
+
+;;;###autoload
+(defun emacsconf-bbb-meetings ()
+  "Get meeting data."
+	(let ((dom (emacsconf-bbb-request "getMeetings")))
+		(mapcar (lambda (o)
+							`((name . ,(dom-text (dom-by-tag o 'meetingName)))
+								(room-id . ,(dom-text (dom-by-tag o 'bbb-context-id)))
+								(internal-meeting-id . ,(dom-text (dom-by-tag o 'internalMeetingID)))
+								;; (mod-code . ,(dom-text (dom-by-tag o 'moderatorPW)))
+								(running . ,(dom-text (dom-by-tag o 'running)))
+								(start-time . ,(dom-text (dom-by-tag o 'startTime)))
+								(end-time . ,(dom-text (dom-by-tag o 'endTime)))
+								(participants . ,(dom-text (dom-by-tag o 'participantCount)))
+								(listeners . ,(dom-text (dom-by-tag o 'listenerCount)))
+								(voice . ,(dom-text (dom-by-tag o 'voiceParticipantCount)))
+								(moderators . ,(dom-text (dom-by-tag o 'moderatorCount)))
+								(maxUsers . ,(dom-text (dom-by-tag o 'maxUsers)))
+								(recording . ,(dom-text (dom-by-tag o 'recording)))
+								(attendees . ,(mapcar
+															 (lambda (p)
+																 (dom-text (dom-by-tag p 'fullName)))
+															 (dom-by-tag o 'attendee)))))
+						(dom-by-tag dom 'meeting))))
+
 
 ;; (emacsconf-bbb-request "getMeetingInfo?meetingID=tiggu7us2zst7o8cs1ozd1mtzhpakmbp4bqlictw")
 (defun emacsconf-bbb-update-dashboard ()
