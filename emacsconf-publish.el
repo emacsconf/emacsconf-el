@@ -535,24 +535,39 @@
                                  (file-size-human-readable (file-attribute-size (file-attributes (expand-file-name video-file emacsconf-cache-dir)))))
 						:links
 						(concat
+						 (if (eq emacsconf-publishing-phase 'resources)
+								 ""
+							 (format "<li><div data-start=\"%s\" data-end=\"%s\">%s</div></li>\n"
+											 (format-time-string "%FT%T%z" (plist-get talk :start-time) t)
+											 (format-time-string "%FT%T%z" (plist-get talk :end-time) t)
+											 (plist-get talk :scheduled)))
 						 (emacsconf-surround "<li><a href=\""
 																 (unless (eq emacsconf-publishing-phase 'resources)
-																	 (if (plist-get talk :backstage)
-																			 (emacsconf-backstage-url (plist-get talk :pad-url))
-																		 (plist-get talk :pad-url)))
+																	 (plist-get talk :pad-url))
 																 "\">Open Etherpad</a></li>" "")
 						 (emacsconf-surround "<li><a href=\""
 																 (and (plist-get talk :backstage)
 																			(plist-get talk :bbb-backstage))
 																 "\">Open backstage BigBlueButton</a></li>" "")
-             (emacsconf-surround "<li>BBB mod code: "
-																 (and (plist-get talk :backstage)
-																			(plist-get talk :bbb-mod-code))
-																 "</li>" "")
+						 (if (and (plist-get talk :backstage)
+											(plist-get talk :bbb-mod-code))
+								 (format "<li><a href=\"#\" data-copy=\"%s\" data-label=\"Copied\">Copy BBB mod code</a>"
+												 (plist-get talk :bbb-mod-code))
+							 "")
 						 (emacsconf-surround "<li><a href=\""
 																 (and (member emacsconf-publishing-phase '(schedule conference))
 																			(plist-get talk :qa-url))
 																 "\">Open public Q&A</a></li>" "")
+						 (when (plist-get talk :backstage)
+							 (format "<li><a href=\"%s\">Add to Google Calendar (private link with modcode)</a></li>"
+											 (emacsconf-publish-google-calendar-link talk)))
+						 (format "<li><a href=\"%s\">Add to Google Calendar (public link)</a></li>"
+										 (let ((talk (append '(:backstage nil) talk))) (emacsconf-publish-google-calendar-link talk)))
+						 (when (plist-get talk :backstage)
+							 (format "<li><a href=\"%s\">Download .ics to add to calendar (private link with modcode)</a></li>"
+													(emacsconf-publish-ical-link talk)))
+						 (format "<li><a href=\"%s\">Download .ics to add to calendar (public link)</a></li>"
+										 (let ((talk (append '(:backstage nil) talk))) (emacsconf-publish-ical-link talk)))
 						 (emacsconf-surround "<li><a href=\""
 																 (and (not (eq emacsconf-publishing-phase 'resources)) (plist-get talk :bbb-rec))
 																 "\">Play recording from BigBlueButton</a></li>" ""))
