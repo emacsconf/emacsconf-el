@@ -1626,9 +1626,9 @@ If MODIFY-FUNC is specified, use it to modify the talk."
 								 (length unnormalized)
 								 (emacsconf-sum '(:video-time :time) unnormalized)
 								 (mapconcat (lambda (o) (format "<a href=\"#%s\">%s</a>%s"
-                                                   (plist-get o :slug)
-                                                   (plist-get o :slug)
-																									 (emacsconf-surround " (" (plist-get o :video-duration) ")" "")))
+                                                (plist-get o :slug)
+                                                (plist-get o :slug)
+																								(emacsconf-surround " (" (plist-get o :video-duration) ")" "")))
                             unnormalized
                             ", "))
          "</ul>"
