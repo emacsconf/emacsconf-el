@@ -60,6 +60,23 @@
 (defvar emacsconf-bbb-prefix "EC26" "Prefix for conference rooms.")
 (defvar emacsconf-bbb-user-email "emacsconf@sachachua.com" "E-mail address for the BBB account.")
 
+(defun emacsconf-bbb-create-room (room-name &optional room-id)
+  "Copy the command needed to create the room.
+Paste into:
+docker exec -it greenlight-v3 /bin/bash -c \"bundle exec rails console\""
+	(interactive "MName: \nMRoom ID: ")
+	(kill-new
+	 (format "user_id = User.find_by_email(\"%s\").id\n
+x = Room.create(user_id: user_id, name: \"%s\")\n%s"
+					 emacsconf-bbb-user-email
+					 room-name
+					 (if (> (length room-id) 0)
+							 (format
+								"x.friendly_id = %s\nx.save!\n"
+								(json-encode room-id))
+						 ""))
+	 ))
+
 ;;;###autoload
 (defun emacsconf-bbb-create-rooms ()
   "Copy the commands needed to create the rooms.
@@ -928,7 +945,8 @@ Strategies:
 
 (defun emacsconf-bbb-register-recording-hook ()
   "Register the recording hook."
-  (emacsconf-bbb-request (format "hooks/create?callbackURL=%s&eventID=meeting-recording-started,meeting-recording-stopped,meeting-ended"
+  (emacsconf-bbb-request (format "hooks/create?callbackURL=%s"
+										;; "hooks/create?callbackURL=%s&eventID=meeting-recording-started,meeting-recording-stopped,meeting-ended"
 										(url-hexify-string "http://127.0.0.1:8787/bbb-hook"))
 						))
 
@@ -996,7 +1014,97 @@ Strategies:
 			(goto-char (point-min))
 			(display-buffer (current-buffer)))))
 
+(defun emacsconf-bbb-look-up-talk (meeting &optional info)
+  "Return talk object for MEETING."
+	(setq info (or info (emacsconf-get-talk-info)))
+	(or
+   (seq-find (lambda (entry)
+							 (and (plist-get entry :meeting-id)
+										(string=
+										 (alist-get 'internal-meeting-id meeting)
+										 (plist-get entry :meeting-id))))
+						 info)
+	 (seq-find (lambda (entry)
+							 (and (plist-get entry :bbb-room)
+										(string-match
+										 (alist-get 'room-id meeting)
+										 (plist-get entry :bbb-room))))
+						 info)))
 ;; (emacsconf-bbb-get-meeting-participants)
+
+(defun emacsconf-bbb-active-talks ()
+	"Return active rooms and talks."
+	(let ((meeting-info (emacsconf-bbb-meetings))
+				(info (emacsconf-get-talk-info)))
+		(mapcar
+		 (lambda (meeting)
+			 (if-let* ((talk (emacsconf-bbb-look-up-talk meeting info)))
+					 (list
+						:internal-meeting-id
+						(alist-get 'internal-meeting-id meeting)
+						:slug
+						(plist-get talk :slug)
+						:room-id
+						(alist-get 'room-id meeting)
+						:count
+						(alist-get 'participants meeting)
+						:attendees
+						(string-join (alist-get 'attendees meeting) ", "))))
+		 (seq-remove (lambda (o) (string= (alist-get 'isBreakout o) "true"))
+								 meeting-info))))
+
+
+;;;###autoload
+(defun emacsconf-bbb-set-meeting-id (meeting talk)
+  "Set TALK to MEETING."
+  (interactive
+	 (let ((meeting
+					(emacsconf-bbb-complete-meeting)))
+		 (list meeting
+					 (emacsconf-complete-talk-info
+						(seq-filter (lambda (entry)
+													(and (plist-get entry :bbb-room)
+															 (string-match
+																(alist-get 'room-id meeting)
+																(plist-get entry :bbb-room))))
+												(emacsconf-get-talk-info))))))
+	(emacsconf-with-talk-heading talk
+		(org-entry-put (point) "MEETING_ID" (alist-get 'internal-meeting-id meeting))))
+
+(defun emacsconf-bbb-complete-meeting ()
+  "Return meeting."
+	(consult--read
+	 (mapcar
+		(lambda (o)
+			(cons (alist-get 'name o)
+						o))
+		(seq-remove (lambda (o) (string= (alist-get 'isBreakout o) "true")) (emacsconf-bbb-meetings)))
+	 :prompt "Meeting: "
+	 :lookup #'consult--lookup-cdr))
+
+(defun emacsconf-bbb-complete-active-bbb ()
+  "Return an active BBB entry."
+	(completing-read
+	 "Room: "
+	 (mapcar (lambda (o) (plist-get o :slug)) (emacsconf-bbb-active-talks))))
+
+(defun emacsconf-bbb-add-presentation (meeting file)
+	"Set the current presentation for MEETING to FILE."
+	(interactive (list (emacsconf-bbb-complete-meeting)
+										 (read-file-name "File: ")))
+	(let ((url-request-data
+				 (format "<?xml version=\"1.0\" encoding=\"UTF-8\"?><modules><module name=\"presentation\"><document name=\"%s\" current=\"true\" downloadable=\"true\" removable=\"true\">%s</document></module></modules>"
+								 (file-name-nondirectory file)
+								 (with-temp-buffer
+									 (set-buffer-multibyte nil)
+									 (insert-file-contents-literally file)
+									 (base64-encode-region (point-min) (point-max))
+									 (buffer-string))))
+				(url-request-extra-headers '(("Content-Type" . "application/xml")))
+				(url-request-method "POST"))
+		(prin1
+		 (emacsconf-bbb-request (concat "insertDocument?meetingID=" (alist-get 'internal-meeting-id meeting))))))
+
 
 (provide 'emacsconf-bbb)
 ;;; emacsconf-bbb.el ends here
