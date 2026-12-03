@@ -1120,6 +1120,17 @@ blog post or elsewhere. You can look at the attached file or watch
 your video with closed captions at ${url} . I've also included the
 captions at the end of this e-mail for your convenience.${wrap}
 
+If you want, we can publish your presentation early so that if that you
+can refer to it in any posts you want to make online, and people can
+check it out and come to the Q&A with more prepared questions. Totally
+optional, it's okay to say no, it's okay to say yes. You can see
+${media-url} for the talks that have been published so far. For example,
+the community talk is almost 1.5 hours, so yeah, that's definitely worth
+being able to listen to it in short bursts here and there... For other
+talks, it might be nice for people to have time to try out the ideas and
+then come to the Q&A for the discussion. It's also okay if you want to
+save it as a bit of a surprise.
+
 ${chapters-note}Thanks again for your contribution!
 
 ${captioner-thanks}${signature}
@@ -1134,6 +1145,7 @@ ${captions}
       :year emacsconf-year
       :email (plist-get talk :email)
       :title (plist-get talk :title)
+			:media-url (concat emacsconf-media-base-url emacsconf-year "/")
       :captioner (assoc-default "NAME_SHORT" captioner-info)
 			:signature user-full-name
       :url
@@ -1726,7 +1738,7 @@ ${signature}"))
 
 Two weeks to go until ${conf-name} ${year}! We're looking at a pretty full schedule, so there'll be about ${qa-duration} minutes of on-stream Q&A, but you can continue to answer questions if you like even when the talk moves off-stream.
 
-If you want, we can publish your presentation early so that if that you can refer to it in any posts you want to make online, and people can check it out and come to the Q&A with more prepared questions. Totally optional, it's okay to say no, it's okay to say yes. You can see $media-url for the talks that have been published so far. For example, the community talk is almost 1.5 hours, so yeah, that's definitely worth being able to listen to it in short bursts here and there... For other talks, it might be nice for people to have time to try out the ideas and then come to the Q&A for the discussion. It's also okay if you want to save it as a bit of a surprise.
+If you want, we can publish your presentation early so that if that you can refer to it in any posts you want to make online, and people can check it out and come to the Q&A with more prepared questions. Totally optional, it's okay to say no, it's okay to say yes. You can see ${media-url} for the talks that have been published so far. For example, the community talk is almost 1.5 hours, so yeah, that's definitely worth being able to listen to it in short bursts here and there... For other talks, it might be nice for people to have time to try out the ideas and then come to the Q&A for the discussion. It's also okay if you want to save it as a bit of a surprise.
 
 Let me know if you want me to post your presentation at ${urls} online before the conference!
 
@@ -1757,6 +1769,61 @@ ${signature}")
 				:signature user-full-name
 				:slugs (emacsconf-slugs (cdr group)))))
 		talks))
+
+(defun emacsconf-mail-template-mumble (volunteer)
+	(interactive (list (emacsconf-complete-volunteer)))
+	(emacsconf-mail-prepare
+	 (list
+		:subject "${conf-name} ${year}: Coordinating during EmacsConf: IRC in #emacsconf-org and Mumble voice communication"
+		:reply-to "${user-email}, ${email}"
+		:mail-followup-to "${user-email}, ${email}"
+		:body
+		"Hi, ${name-short}!
+
+${email-notes}
+
+We are getting ready for ${conf-name}, which is in a little less than a
+week and a half. I really appreciate that you're volunteering to help! A
+few other people have also signed on to make this happen, yay. Let's
+figure out a good way to coordinate.${wrap}
+
+The #emacsconf-org IRC channel is on libera.chat. This is where people
+will ask if they need our help and this is also where speakers might
+check in. You can use whichever IRC client you'd like to connect to it;
+I use ERC inside Emacs. Alternatively, you can also use the web chat
+client at ${chat-url} , which I'll bring up shortly before the
+conference.${wrap}
+
+It also helps to have a voice channel so that we can quickly coordinate.
+We've used Mumble in the past, and it might be handy again this year. If
+you'd like to use it too, you can download a desktop or mobile client
+from https://www.mumble.info/downloads/ .  Please set it up to connect
+to ${mumble-server}, register your account, and let me know your
+username so that I can add you to the access control lists.
+
+Please feel free to reach out if you have any questions.  Thank you so
+much for contributing to ${conf-name} ${year}!
+
+${signature}
+")
+	 (assoc-default "EMAIL" volunteer)
+	 (list
+		:email-notes
+		(emacsconf-surround
+		 "ZZZ: "
+		 (replace-regexp-in-string
+			":volunteer" ""
+			(assoc-default "ALLTAGS" volunteer))
+		 "\n\n" "")
+		:mumble-server "mumble.emacsconf.org"
+		:chat-url "https://chat.emacsconf.org/?join=emacsconf-accessible,emacsconf,emacsconf-gen,emacsconf-dev,emacsconf-org"
+		:name-short (assoc-default "NAME_SHORT" volunteer)
+		:conf-name emacsconf-name
+		:year emacsconf-year
+		:email (assoc-default "EMAIL" volunteer)
+		:base-url emacsconf-base-url
+		:signature user-full-name
+		:user-email user-mail-address)))
 
 (defun emacsconf-mail-checkin-instructions-to-all (&optional info)
 	"Draft check-in instructions for all speakers."
