@@ -25,6 +25,7 @@
 
 ;;; Code:
 
+
 ;;;###autoload
 (defun emacsconf-bbb-status (talk)
   (let ((states
@@ -941,7 +942,9 @@ Strategies:
 		(with-current-buffer (url-retrieve-synchronously full-url)
 			(goto-char (point-min))
 			(re-search-forward "^$")
-			(xml-parse-region (point) (point-max)))))
+			(condition-case nil
+					(xml-parse-region (point) (point-max))
+				(error nil)))))
 
 (defun emacsconf-bbb-register-recording-hook ()
   "Register the recording hook."
@@ -1069,7 +1072,8 @@ Strategies:
 																(plist-get entry :bbb-room))))
 												(emacsconf-get-talk-info))))))
 	(emacsconf-with-talk-heading talk
-		(org-entry-put (point) "MEETING_ID" (alist-get 'internal-meeting-id meeting))))
+		(org-entry-put (point) "MEETING_ID"
+									 (alist-get 'internal-meeting-id meeting))))
 
 (defun emacsconf-bbb-complete-meeting ()
   "Return meeting."
@@ -1103,8 +1107,126 @@ Strategies:
 				(url-request-extra-headers '(("Content-Type" . "application/xml")))
 				(url-request-method "POST"))
 		(prin1
-		 (emacsconf-bbb-request (concat "insertDocument?meetingID=" (alist-get 'internal-meeting-id meeting))))))
+		 (emacsconf-bbb-request (concat "insertDocument?meetingID="
+											 (if (stringp meeting) meeting (alist-get 'internal-meeting-id meeting)))))))
 
+(defun emacsconf-bbb-send-message (meeting username text)
+	"Send a text chat message to MEETING from USERNAME with TEXT."
+	(interactive (list (emacsconf-bbb-complete-meeting)
+										 emacsconf-backstage-user
+										 (read-string "Text: ")))
+	(setq username (or username emacsconf-backstage-user))
+	(emacsconf-bbb-request (format "sendChatMessage?meetingID=%s&message=%s&userName=%s"
+										(url-hexify-string (if (stringp meeting) meeting (alist-get 'internal-meeting-id meeting)))
+										(url-hexify-string text)
+										(url-hexify-string username))))
+
+(defun emacsconf-bbb-meeting-id-for-talk (talk)
+	"Return the meeting ID for TALK."
+	(when (stringp talk)
+		(setq talk (emacsconf-resolve-talk talk)))
+	(or (plist-get talk :bbb-meeting-id)
+			(let ((meetings (emacsconf-bbb-meetings)))
+				(alist-get 'internal-meeting-id
+									 (seq-find (lambda (o)
+															 (string-match (alist-get 'room-id o) (plist-get talk :bbb-room)))
+														 meetings)))))
+
+;; TODO: add timers
+(defvar emacsconf-bbb-timer-alist nil "Alist of timers.")
+
+(defun emacsconf-bbb-send-intro-message (talk)
+	"Send info for TALK to its meeting."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(let ((emacsconf-publishing-phase 'conference)
+				meeting-id
+				next-talk
+				info)
+		(when (stringp talk)
+			(setq talk
+						(emacsconf-resolve-talk talk (emacsconf-include-next-talks (emacsconf-get-talk-info) 1))))
+		(setq next-talk
+					(if (plist-get talk :next-talks)
+							(car (plist-get talk :next-talks))
+						(emacsconf-next-talk talk)))
+		(setq meeting-id (emacsconf-bbb-meeting-id-for-talk talk))
+		(setq info
+					(append
+					 talk
+					 `(:live-time-formatted
+						 ,(format-time-string "%-I:%M %p UTC%z" (plist-get talk :live-time))
+						 :next-talk-info
+						 ,(if next-talk
+									(format
+									 "The Q&A session can continue as long as the speaker wants, even after the stream moves on to the next talk at %s (%s, %s).\n"
+									 (format-time-string "%-I:%M %p UTC%z" (plist-get next-talk :start-time))
+									 (plist-get next-talk :title)
+									 (plist-get next-talk :absolute-url))
+								"The Q&A session can continue for as long as the speaker(s) want. "))))
+		(emacsconf-bbb-send-message
+		 meeting-id
+		 emacsconf-backstage-user
+		 ;; TODO: Add time to go off-stream
+		 (emacsconf-replace-plist-in-string
+			info
+			"${title} - ${speakers}\n
+${absolute-url}\n
+You can ask questions here (${bbb-room}), via ${pad-url}, or in the #${channel} IRC channel on libera.chat (${webchat-url})."))
+		(emacsconf-bbb-send-message
+		 meeting-id
+		 emacsconf-backstage-user
+		 (emacsconf-replace-plist-in-string info
+																				"Estimated go-live time: ${live-time-formatted}\n
+${next-talk-info}"))
+		(emacsconf-bbb-send-message
+		 meeting-id
+		 emacsconf-backstage-user
+		 (emacsconf-replace-plist-in-string
+			info
+			"
+You can discuss questions in any order, skip some, etc. Start a chat message with ! if you need extra help from organizers (ex: private info that needs to be removed from recordings).
+\nSpeaker/host: please read the question out loud before answering it. Enjoy!"))))
+
+(defun emacsconf-bbb-upload-checkin-presentation (talk)
+	"Set things up for TALK."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(if (stringp talk) (setq talk (emacsconf-resolve-talk talk)))
+	(let ((meeting-id (emacsconf-bbb-meeting-id-for-talk talk)))
+		(emacsconf-bbb-add-presentation meeting-id
+											 (expand-file-name
+												(concat (plist-get talk :file-prefix)
+																"--backstage--checkin.pdf")
+												(expand-file-name
+												 "checkin"
+												 emacsconf-stream-asset-dir)))))
+
+(defun emacsconf-bbb-upload-go-live-presentation (talk)
+	"Set things up for TALK.
+This presentation is the title slide that might be shown before the
+speaker shares their screen."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(if (stringp talk) (setq talk (emacsconf-resolve-talk talk)))
+	(let ((meeting-id (emacsconf-bbb-meeting-id-for-talk talk)))
+		(emacsconf-bbb-add-presentation meeting-id
+											 (expand-file-name
+												(concat (plist-get talk :file-prefix)
+																"--backstage--go-live.pdf")
+												(expand-file-name
+												 "checkin"
+												 emacsconf-stream-asset-dir)))))
+
+(defun emacsconf-bbb-set-up-talk (talk)
+	"Set things up for TALK."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(if (stringp talk) (setq talk (emacsconf-resolve-talk talk)))
+	(let ((meeting-id (emacsconf-bbb-meeting-id-for-talk talk)))
+		(emacsconf-with-talk-heading talk
+			(org-entry-put (point) "MEETING_ID" meeting-id))
+		(emacsconf-bbb-send-intro-message talk)
+		(emacsconf-bbb-upload-checkin-presentation talk)))
+
+(when (featurep 'memoize)
+	(memoize 'emacsconf-bbb-meetings "3"))
 
 (provide 'emacsconf-bbb)
 ;;; emacsconf-bbb.el ends here
