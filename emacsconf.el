@@ -638,6 +638,7 @@ If INFO is specified, limit it to that list."
                        (:prerec-info "PREREC_INFO")
                        ;; Prep
                        (:bbb-room "ROOM")
+											 (:meeting-id "MEETING_ID")
                        (:bbb-mod-code "BBB_MOD_CODE")
                        (:emailed-schedule "EMAILED_SCHEDULE")
                        ;; Processing
@@ -656,7 +657,7 @@ If INFO is specified, limit it to that list."
                        (:captions-edited "CAPTIONS_EDITED")
                        ;; Conference
                        (:live "LIVE")
-                       (:check-in "CHECK_IN")
+                       (:check-in "CHECK_IN")	; time they checked in
                        (:public "PUBLIC")
                        (:intro-note "INTRO_NOTE")
                        (:sched-note "SCHED_NOTE")
@@ -672,7 +673,7 @@ If INFO is specified, limit it to that list."
                        (:present "PRESENT")
                        (:talk-id "TALK_ID") ; use slug instead
                        (:qa-public "QA_PUBLIC") ; now tracked by the OPEN_Q and UNSTREAMED_Q status
-                       (:uuid "UUID")	; Pentabarf export
+                       (:uuid "UUID")						; Pentabarf export
                        )))
     (apply
      'append
@@ -867,6 +868,8 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
               (t (format "%s (%s)" (plist-get o :speakers) (plist-get o :pronouns)))))
   o)
 
+(defvar emacsconf-checkin-minutes 30 "Number of minutes before go-live time to start worrying.")
+
 (defun emacsconf-add-checkin-time (o)
 	"Fix buffer and add check-in time."
 	(when (stringp (plist-get o :buffer))
@@ -880,10 +883,13 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 					(plist-put o :qa-time (plist-get o :live-time))
 					(plist-put
 					 o :checkin-label
-					 "30 minutes before the scheduled start of your talk, since you don't have a pre-recorded video")
+					 (format "%d minute(s) before the scheduled start of your talk, since you don't have a pre-recorded video"
+									 emacsconf-checkin-minutes))
 					(plist-put
 					 o :checkin-time
-					 (seconds-to-time (time-subtract (plist-get o :start-time) (seconds-to-time (/ 3600 2))))))
+					 (seconds-to-time (time-subtract
+														 (plist-get o :start-time)
+														 (seconds-to-time (* emacsconf-checkin-minutes 60))))))
 			(plist-put o :live-time
                  (seconds-to-time
 									(+
@@ -928,6 +934,12 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 
 (defun emacsconf-add-live-info (o)
   (plist-put o :absolute-url (concat emacsconf-base-url (plist-get o :url)))
+	(plist-put o :bbb-room-with-code
+						 (if (plist-get o :bbb-mod-code)
+								 (format "%s?viewerCode=%s"
+												 (plist-get o :bbb-room)
+												 (plist-get o :bbb-mod-code))
+							 (plist-get o :bbb-room)))
   (plist-put o :in-between-url (format "%s%s/in-between/%s.png"
 																			 emacsconf-media-base-url
 																			 emacsconf-year
@@ -942,18 +954,22 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
   (let ((track (seq-find (lambda (track) (string= (plist-get o :track) (plist-get track :name)))
 												 emacsconf-tracks)))
     (when track
-      (plist-put o :watch-url (concat emacsconf-base-url emacsconf-year "/watch/" (plist-get track :id)))
+			(when (plist-get track :watch)
+				(plist-put o :watch-url (concat emacsconf-base-url emacsconf-year "/watch/" (plist-get track :id))))
       (plist-put o :webchat-url
 								 (concat emacsconf-chat-base "?join=emacsconf"
-												 (if (eq emacsconf-publishing-phase 'conference)
-														 (concat ","
-																		 (replace-regexp-in-string "#" ""
-																															 (plist-get track :channel)))
-													 "")))
+												 (if (string= (plist-get track :channel)
+																			"emacsconf")
+														 ""
+													 (concat ","
+																	 (replace-regexp-in-string "#" ""
+																														 (plist-get track :channel))))
+												 ))
 			(plist-put o :track-id (plist-get track :id)))
-		(plist-put o :channel (if (eq emacsconf-publishing-phase 'conference) (plist-get track :channel) "emacsconf"))
+		(plist-put o :channel (plist-get track :channel))
     (plist-put o :bbb-backstage (concat emacsconf-media-base-url emacsconf-year "/backstage/assets/redirects/mod/bbb-" (plist-get o :slug) ".html"))
 		(plist-put o :pad-url (format "https://pad.emacsconf.org/%s-%s" emacsconf-year (plist-get o :slug)))
+		(plist-put o :transcript-pad-url (format "https://pad.emacsconf.org/%s-%s-transcript" emacsconf-year (plist-get o :slug)))
 		(cond
      ((string= (or (plist-get o :q-and-a) "") "")
       (plist-put o :qa-info "none")
@@ -1054,6 +1070,16 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
    (lambda (talk) (eq (plist-get talk :type) 'talk))
    list))
 
+(defun emacsconf-talks-with-non-bbb-qa (&optional info)
+	"Return the list of talks with non-BigBlueButton Q&A."
+	(seq-remove
+	 (lambda (talk)
+		 (or (string= (plist-get talk :qa-type) "live")
+				 (and (plist-get talk :buffer)
+							(= (plist-get talk :buffer) 0))))
+	 (emacsconf-publish-prepare-for-display
+		(or info (emacsconf-get-talk-info)))))
+
 (defun emacsconf-collect-field-for-status (status field &optional info)
   (seq-map
    (lambda (o)
@@ -1071,12 +1097,44 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 		(emacsconf-get-talk-info)))
 
 (defun emacsconf-include-next-talks (info number)
+	"Add a :next-talks property."
   (let* ((info (emacsconf-publish-prepare-for-display info))
          (cur-list info))
     ;; add links to the next talks
     (while cur-list
-      (plist-put (pop cur-list) :next-talks (seq-take cur-list number)))
+			(let ((cur (pop cur-list)))
+				(plist-put
+				 cur
+				 :next-talks
+				 (if (eq emacsconf-publishing-phase 'conference)
+						 (seq-take (seq-filter
+												(lambda (o)
+													(and (string= (plist-get o :track)
+																				(plist-get cur :track))
+															 (string= (format-time-string "%Y-%m-%d" (plist-get o :start-time))
+																				(format-time-string "%Y-%m-%d" (plist-get cur :start-time)))
+															 ))
+												cur-list)
+											 number)
+					 (seq-take cur-list number)))))
     info))
+
+(defun emacsconf-next-talk (talk &optional info)
+	"Return next talk."
+	(setq info (or info (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))))
+	(let* ((pos (seq-position info talk))
+				 (next (and pos
+										(> pos 0)
+										(< pos (length info))
+										(elt info (1+ pos)))))
+		(and next
+				 ;; same date
+				 (string= (format-time-string "%Y-%m-%d" (plist-get next :start-time) emacsconf-timezone)
+									(format-time-string "%Y-%m-%d" (plist-get talk :start-time) emacsconf-timezone))
+				 ;; same track
+				 (string= (plist-get next :track)
+									(plist-get talk :track))
+				 next)))
 
 (defun emacsconf-previous-talk (talk &optional info)
 	(setq info (or info (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))))
@@ -1112,13 +1170,19 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
                            nil))))
                 info)))
 
+(defun emacsconf-filter-plist-by-field (plist fields)
+  "Return a subset of PLIST with only FIELDS."
+  (seq-mapcat
+	 (lambda (field) (list field (plist-get plist field)))
+	 fields))
+
 (defun emacsconf-combine-plist (list-of-talks separator)
   (let (result entry)
     (while list-of-talks
       (setq entry (car list-of-talks))
       (while entry
         (unless (equal (plist-get result (car entry))
-                         (cadr entry))
+                       (cadr entry))
           (setq result
                 (plist-put result
                            (car entry)
@@ -1149,8 +1213,9 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
         (replace-match ""))
       (string-trim (buffer-string)))))
 
-(defun emacsconf-replace-plist-in-string (attrs string)
-  "Replace ${keyword} from ATTRS in STRING."
+(defun emacsconf-replace-plist-in-string (attrs string &optional format)
+  "Replace ${keyword} from ATTRS in STRING.
+If FORMAT is 'latex, use LaTeX-style escapes instead."
   (let ((a attrs) name val)
     (while a
       (setq name (pop a) val (pop a))
@@ -1158,7 +1223,9 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
         (setq string
               (replace-regexp-in-string
 							 (regexp-quote
-								(concat "${" (substring (symbol-name name) 1) "}"))
+								(if (eq format 'latex)
+										(concat "\\" (substring (symbol-name name) 1))
+									(concat "${" (substring (symbol-name name) 1) "}")))
                (or val "")
                string t t))))
     string))
@@ -1333,7 +1400,6 @@ If TIMEZONES is a string, split it by commas."
 		(concat base-time
 						(format-time-string " UTC%z" time emacsconf-timezone)
 						;; " in "
-
 						;; (emacsconf-schedule-rename-etc-timezone emacsconf-timezone)
 						(if timezones
 								(concat
@@ -1343,7 +1409,9 @@ If TIMEZONES is a string, split it by commas."
 										(let ((translated-time (format-time-string format time tz)))
 											(if (string= translated-time base-time)
 													(concat "the same in " (emacsconf-schedule-rename-etc-timezone tz))
-												(concat translated-time " in " (emacsconf-schedule-rename-etc-timezone tz)))))
+												(if (string= tz "Etc/UTC")
+														translated-time
+													(concat translated-time " in " (emacsconf-schedule-rename-etc-timezone tz))))))
 									timezones
 									"; ")
 								 ")")
@@ -1566,10 +1634,27 @@ If TIMEZONES is a string, split it by commas."
 					 :vnc-workspace 5
 					 :bbb-workspace 4
 					 :uid 2003
-           :start "10:00" :end "17:00"
+           :start "9:00" :end "17:00"
            :vnc-display ":6"
            :vnc-port "5906"
 					 :autopilot crontab
+           :status "offline")
+		(:name "Hallway" :color "#98FB98" :id "hallway" :channel "emacsconf"
+           ;; :watch  ,(format "https://live.emacsconf.org/%s/watch/hallway/" emacsconf-year)
+				   :webchat-url "https://chat.emacsconf.org/?join=emacsconf-org,emacsconf-accessible,emacsconf-gen,emacsconf-dev,emacsconf"
+           ;; :tramp "/ssh:emacsconf-hall@res.emacsconf.org#46668:"
+					 ;; :toobnix-url "https://toobnix.org/w/uXGmcRigZD82UWr5nehKeL"
+					 ;; :youtube-url "https://youtube.com/live/KCZthyBhHtg"
+					 ;; :youtube-studio-url "https://studio.youtube.com/video/KCZthyBhHtg/livestreaming"
+					 ;; :stream ,(concat emacsconf-stream-base "dev.webm")
+           ;; :480p ,(concat emacsconf-stream-base "dev-480p.webm")
+					 ;; :vnc-workspace 5
+					 ;; :bbb-workspace 4
+					 :uid 2003
+           :start "9:00" :end "17:00"
+           ;; :vnc-display ":6"
+           ;; :vnc-port "5906"
+					 ;; :autopilot crontab
            :status "offline")
 		))
 
@@ -1637,7 +1722,7 @@ NAME could be a track name, a talk name, or a list."
 
 ;; copied from the year's organizers-notebook/index.org
 
-(setq emacsconf-shifts (list (list :id "sat-am-gen" :track "General" :start "2026-12-12T09:00:00-0500" :end "2026-12-12T12:00:00-0500") (list :id "sat-pm-gen" :track "General" :start "2026-12-12T13:00:00-0500" :end "2026-12-12T17:00:00-0500") (list :id "sat-am-dev" :track "Development" :start "2026-12-12T10:30:00-0500" :end "2026-12-12T12:00:00-0500") (list :id "sat-pm-dev" :track "Development" :start "2026-12-12T13:00:00-0500" :end "2026-12-12T17:00:00-0500") (list :id "sun-am-gen" :track "General" :start "2026-12-13T09:00:00-0500" :end "2026-12-13T12:00:00-0500") (list :id "sun-pm-gen" :track "General" :start "2026-12-13T13:00:00-0500" :end "2026-12-13T17:00:00-0500") (list :id "sun-am-dev" :track "Development" :start "2026-12-13T10:00:00-0500" :end "2026-12-13T12:00:00-0500") (list :id "sun-pm-dev" :track "Development" :start "2026-12-13T13:00:00-0500" :end "2026-12-13T14:30:00-0500")))
+(setq emacsconf-shifts (list (list :id "sat-am-gen" :track "General" :start "2026-12-12T09:00:00-0500" :end "2026-12-12T12:00:00-0500" :streamer "sachac" :checkin "flowy" :irc "sachac" :pad "michael" :coord "sachar" :notes "yantar: planning, michael: listen, corwin: emacspeak, amin: ltx-talk") (list :id "sat-pm-gen" :track "General" :start "2026-12-12T13:00:00-0500" :end "2026-12-12T17:00:00-0500" :streamer "sachac" :checkin "flowy") (list :id "sat-am-dev" :track "Development" :start "2026-12-12T10:30:00-0500" :end "2026-12-12T12:00:00-0500" :host "yantar92" :streamer "sachac" :checkin "flowy") (list :id "sat-pm-dev" :track "Development" :start "2026-12-12T13:00:00-0500" :end "2026-12-12T17:00:00-0500" :streamer "sachac" :checkin "flowy") (list :id "sun-am-gen" :track "General" :start "2026-12-13T09:00:00-0500" :end "2026-12-13T12:00:00-0500") (list :id "sun-pm-gen" :track "General" :start "2026-12-13T13:00:00-0500" :end "2026-12-13T17:00:00-0500") (list :id "sun-am-dev" :track "Development" :start "2026-12-13T10:00:00-0500" :end "2026-12-13T12:00:00-0500") (list :id "sun-pm-dev" :track "Development" :start "2026-12-13T13:00:00-0500" :end "2026-12-13T14:30:00-0500")))
 
 (defun emacsconf-filter-talks-by-time (start-time end-time info)
   "Return talks that are between START-TIME and END-TIME (inclusive) in INFO."
@@ -2058,6 +2143,7 @@ With a prefix argument (\\[universal-argument]), open this year's notebook."
   (emacsconf-current-org-notebook-heading (not other)))
 
 (defvar emacsconf-refresh-schedule-from-org nil "Non-nil means refresh the schedule from the organizer notebook.")
+;;;###autoload
 (defun emacsconf-current-org-notebook-refresh-schedule ()
 	"Refresh info from draft schedule."
 	(interactive)
@@ -2108,12 +2194,14 @@ With a prefix argument (\\[universal-argument]), open this year's notebook."
 					(emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info)))))))
 		(when (called-interactively-p 'any)
 			(if rescheduled
-					(message
-					 "%s"
-					 (mapconcat
-						#'emacsconf-schedule-format-difference
-						rescheduled
-						", "))
+					(with-current-buffer (get-buffer-create "*rescheduled")
+						(erase-buffer)
+						(insert
+						 (mapconcat
+							#'emacsconf-schedule-format-difference
+							rescheduled
+							"\n"))
+						(display-buffer (current-buffer)))
 				(message "Up to date.")))
 		rescheduled))
 
@@ -2124,6 +2212,24 @@ With a prefix argument (\\[universal-argument]), open this year's notebook."
 	 (mapconcat
 		(lambda (o) (plist-get o :slug)) (or info (emacsconf-get-talk-info))
 		", ")))
+
+(defun emacsconf-missing-checkins (&optional info)
+  "Returns talks that haven't yet been checked in."
+	(seq-filter
+	 (lambda (o)
+		 (and
+			(not (member (plist-get o :qa-type) '("none" "email")))	; live, IRC, or etherpad
+			(not (plist-get o :check-in))			; not yet checked in
+			(time-less-p (plist-get o :checkin-time) (current-time)) ; check-in time has passed
+			))
+	 (emacsconf-publish-prepare-for-display (or info (emacsconf-get-talk-info)))))
+
+(defun emacsconf-check-in-talk (talk)
+  "Mark talk as checked in."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(emacsconf-with-talk-heading talk
+		(org-entry-put (point) "CHECK_IN" (time-to-seconds))))
+
 
 (provide 'emacsconf)
 ;;; emacsconf.el ends here

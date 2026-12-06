@@ -24,6 +24,8 @@
 
 ;;; Code:
 
+
+
 (defvar emacsconf-stream-dir (format  "/data/emacsconf/shared/%s/assets/stream/" emacsconf-year)
   "Directory where the stream versions are.
 Files should be file-prefix--main.webm and file-prefix--main.vtt.")
@@ -568,6 +570,62 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 						 (expand-file-name (concat (plist-get talk :slug) ".pdf")
 															 dir)))))
 
+(defun emacsconf-stream-generate-before-qa-page (talk &optional prev info force)
+	"Use LaTeX to generate the intro slide for TALK based on assets/in-between/_template.tex."
+	(interactive (list (emacsconf-complete-talk-info)))
+	(let* ((prev (or prev (emacsconf-previous-talk talk info)))
+				 (dir (expand-file-name "before-qa" emacsconf-stream-asset-dir))
+				 (template
+					(with-temp-buffer
+						(insert-file-contents
+						 (expand-file-name "_template.tex" dir))
+						(buffer-string)))
+				 (default-directory dir))
+		(write-region
+		 (emacsconf-replace-plist-in-string
+			(append
+			 talk
+			 (list
+				:confName emacsconf-name
+				:confYear emacsconf-year
+				:details
+				(format "%s\\\\\n%s"
+								(or (plist-get talk :absolute-url) "")
+								(pcase (plist-get talk :qa-type)
+									("live" "Live Q\\&A after talk")
+									("pad"
+									 (concat
+										"Etherpad\\"
+										(plist-get talk :pad-url)))
+									("irc"
+									 (format "IRC Q\\&A after talk\\\n\\#%s on libera.chat"
+													 (plist-get talk :channel)))
+									("none"
+									 (format
+										"Ask via Etherpad %s . We'll e-mail your questions to the speaker and update the talk page at %s when they reply."
+										(plist-get talk :pad-url)
+										(plist-get talk :absolute-url))
+									 )
+									(_ "")))))
+			template
+			'latex)
+		 nil
+		 (expand-file-name (concat (plist-get talk :slug) ".tex") dir))
+    (shell-command
+		 (format "lualatex -shell-escape %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s"
+						 (expand-file-name (concat (plist-get talk :slug) ".tex")
+															 dir)
+						 (expand-file-name (concat (plist-get talk :slug) ".pdf")
+															 dir)))))
+
+;;;###autoload
+(defun emacsconf-stream-generate-all-before-qa-pdfs ()
+  "Generate all the transition pages for talks without BigBlueButton rooms."
+  (interactive)
+	(let ((emacsconf-publishing-phase 'conference))
+		(mapcar #'emacsconf-stream-generate-before-qa-page
+						(emacsconf-talks-with-non-bbb-qa))))
+
 (defun emacsconf-stream-generate-checkin-pdf (talk &optional prev info force)
 	"Use LaTeX to generate the check-in PDF for TALK based on assets/checkin/_template.tex."
 	(interactive (list (let ((emacsconf-publishing-phase 'conference))
@@ -582,42 +640,41 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 				 (default-directory dir)
 				 (live-time (emacsconf-timezone-strings-combined
 										 (plist-get talk :live-time)
-										 (plist-get talk :timezone))))
+										 (plist-get talk :timezone)))
+				 (filename (expand-file-name (concat (plist-get talk :file-prefix) "--backstage--checkin.tex") dir))
+				 (go-live (expand-file-name (concat (plist-get talk :file-prefix) "--backstage--go-live.pdf") dir)))
+		(unless (plist-get talk :file-prefix) (error "No file prefix set for %s" (plist-get talk :slug)))
 		(write-region
-		 (seq-reduce
-			(lambda (prev val)
-				(replace-regexp-in-string
-				 (regexp-quote (concat "\\" (car val)))
-				 (format "%s" (cdr val))
-				 prev nil t))
-			`(("confName" . ,emacsconf-name)
-				("confYear" . ,emacsconf-year)
-				("talkSlug" . ,(plist-get talk :slug))
-				("talkSpeakers" . ,(or (plist-get talk :speakers) ""))
-				("talkTiming" . ,(if (plist-get talk :video-file)
-														"You have a recorded video, so we'll play it at the time scheduled for your talk. We'll give you a few minutes heads-up here before your live Q\\&A starts."
-													 "You're doing the talk live, so we'll give you a few minutes heads-up before you're on air."))
-				("talkTitle" . ,(or (plist-get talk :title) ""))
-				("talkURL" . ,(plist-get talk :absolute-url))
-				("padURL" . ,(plist-get talk :pad-url))
-				("liveTime" . ,live-time)
-				("ircChannel" . ,(plist-get talk :channel)))
-			template)
+		 (emacsconf-replace-plist-in-string
+			(list
+			 :confName emacsconf-name
+			 :confYear emacsconf-year
+			 :talkSlug (plist-get talk :slug)
+			 :talkSpeakers (or (plist-get talk :speakers) "")
+			 :talkTiming (if (plist-get talk :video-file)
+											 "You have a recorded video, so we'll play it at the time scheduled for your talk. We'll give you a few minutes heads-up here before your live Q\\&A starts."
+										 "You're doing the talk live, so we'll give you a few minutes heads-up before you're on air.")
+			 :talkTitle (plist-get talk :title)
+			 :talkURL (plist-get talk :absolute-url)
+			 :padURL (plist-get talk :pad-url)
+			 :liveTime live-time
+			 :ircChannel (plist-get talk :channel))
+			template
+			'latex)
 		 nil
-		 (expand-file-name (concat (plist-get talk :slug) ".tex") dir))
+		 filename)
     (shell-command
-		 (format "lualatex -shell-escape %s"
-						 (expand-file-name (concat (plist-get talk :slug) ".tex")
-															 dir)))))
-
+		 (format "lualatex -shell-escape %s && pdftk %s.pdf cat 2 output %s"
+						 (shell-quote-argument filename)
+						 (shell-quote-argument (file-name-sans-extension filename))
+						 (shell-quote-argument go-live)))))
 
 (defun emacsconf-stream-generate-all-checkin-pdfs (&optional info)
 	"Generate all checkins."
   (interactive)
 	(let ((emacsconf-publishing-phase 'conference))
 		(mapc #'emacsconf-stream-generate-checkin-pdf
-					(or info emacsconf-schedule-draft (emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info)))))
-					)))
+						(or info (emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info))))))))
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "science") nil nil t)
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "health") nil nil t)
 ;; (emacsconf-stream-generate-in-between-page (emacsconf-resolve-talk "eev") nil nil t)
@@ -1022,24 +1079,24 @@ ffplay URL
 								(completing-read
 								 "ID: "
 								 (lambda (string pred action)
-									  (if (eq action 'metadata)
-												`(metadata (display-sort-function . ,#'identity))
-											(complete-with-action action
-																						(sort
-																						 (seq-filter (lambda (o)
-																													 (and (timerp (cdr o))
-																																(not (timer--triggered (cdr o)))))
-																												 emacsconf-stream-timers)
-																						 (lambda (a b) (string< (car a) (car b))))
-																						string pred))))))
+									 (if (eq action 'metadata)
+											 `(metadata (display-sort-function . ,#'identity))
+										 (complete-with-action action
+																					 (sort
+																						(seq-filter (lambda (o)
+																													(and (timerp (cdr o))
+																															 (not (timer--triggered (cdr o)))))
+																												emacsconf-stream-timers)
+																						(lambda (a b) (string< (car a) (car b))))
+																					 string pred))))))
 	(when (timerp (assoc-default id emacsconf-stream-timers))
-		(cancel-timer (assoc-default id emacsconf-stream-timers))
-		(setq emacsconf-stream-timers
+		(cancel-timer (assoc-default id emacsconf-stream-timers)))
+	(setq emacsconf-stream-timers
 					(delq (assoc id emacsconf-stream-timers)
 								(seq-filter (lambda (o)
 															(and (timerp (cdr o))
 																	 (not (timer--triggered (cdr o)))))
-														emacsconf-stream-timers)))))
+														emacsconf-stream-timers))))
 
 (defun emacsconf-stream-schedule-talk-status-change (talk time new-status &optional notification)
 	"Schedule a one-off timer for TALK at TIME to set it to NEW-STATUS."
@@ -1063,19 +1120,20 @@ ffplay URL
 													 "-"
 													 new-status)))
 		(emacsconf-stream-cancel-timer timer-id)
-		(add-to-list 'emacsconf-stream-timers
-									(cons
-									 timer-id
-									 (run-at-time time converted #'emacsconf-stream-update-talk-status-from-timer
-																talk new-status
-																notification)))))
+		(add-to-list
+		 'emacsconf-stream-timers
+		 (cons
+			timer-id
+			(run-at-time time converted #'emacsconf-stream-update-talk-status-from-timer
+									 talk new-status
+									 notification)))))
 
 (defun emacsconf-stream-update-talk-status-from-timer (talk new-status &optional notification)
 	;; (when notification
 	;; 	(apply #'notifications-notify notification))
 	(emacsconf-update-talk-status-with-hooks (plist-get talk :slug) "." new-status))
 
-(defun emacsconf-stream-schedule-timers (&optional info)
+(defun emacsconf-stream-schedule-play-timers (&optional info)
 	"Schedule PLAYING for the rest of talks and CLOSED_Q for recorded talks."
   (interactive)
 	(emacsconf-stream-cancel-all-timers)
@@ -1096,11 +1154,106 @@ ffplay URL
 						)
           info)))
 
+;;  (seq-filter (lambda (o) (string= (plist-get o :slug) "anju")) (emacsconf-stream-events))
+;; (mapcar (lambda (o) (cons (plist-get o :type) (emacsconf-stream-format-event-reminder o))) (seq-filter (lambda (o) (string= (plist-get o :slug) "anju")) (emacsconf-stream-events)))
+(defun emacsconf-stream-format-event-reminder (event)
+  "Format the reminder for EVENT."
+  (pcase (plist-get event :type)
+		('checkin
+		 (format "%s %s reminder: %s should have checked in (%s, go live %s) %s"
+						 (plist-get event :track)
+						 (plist-get event :slug)
+						 (plist-get event :speakers)
+						 (plist-get event :qa-type)
+						 (format-time-string
+							"%-I:%M %p UTC%z"
+							(plist-get event :live-time))
+						 (plist-get event :qa-backstage-url)))
+		('before-live
+		 (format "%s %s reminder: %d minute(s) before go-live (%s) %s"
+						 (plist-get event :track)
+						 (plist-get event :slug)
+						 (plist-get event :minutes)
+						 (format-time-string
+							"%-I:%M %p UTC%z"
+							(plist-get event :live-time))
+						 (plist-get event :qa-backstage-url)))
+		('before-next
+		 (format "%s %s reminder: %d minute(s) before moving off-stream (next talk %s: %s) %s"
+						 (plist-get event :track)
+						 (plist-get event :slug)
+						 (plist-get event :minutes)
+
+						 (format-time-string
+							"%-I:%M %p UTC%z"
+							(plist-get (plist-get event :next-talk-info) :start-time))
+						 (plist-get (plist-get event :next-talk-info) :title)
+						 (plist-get event :qa-backstage-url)))))
+
+
+(autoload 'emacsconf-erc-remind "emacsconf-erc")
+(defun emacsconf-stream-remind (event)
+  "Send reminders for EVENT to IRC and potentially BBB.
+For the before-live event, change the presentation."
+	(when-let* ((meeting-id (and (eq (plist-get event :type) 'before-live)
+															 (emacsconf-bbb-meeting-id-for-talk (plist-get event :slug)))))
+		(emacsconf-bbb-upload-go-live-presentation (plist-get event :slug)))
+	(when (plist-get event :text)
+		;; only
+		(when (member (plist-get event :type)
+									'(checkin before-life))
+			(emacsconf-erc-remind (plist-get event :text)))
+		(when-let* ((meeting-id (emacsconf-bbb-meeting-id-for-talk (plist-get event :slug))))
+			(emacsconf-bbb-send-message
+			 meeting-id
+			 emacsconf-backstage-user
+			 (plist-get event :text)))))
+
+;; (let ((event `(:time ,(time-add (current-time) (seconds-to-time 5)) :type checkin :speakers "Test" :slug "sat-hallway" :live-time ,(time-add (current-time) (seconds-to-time 120)) :qa-backstage-url "https://example.com" :track "General" :qa-type "live" :minutes 1 :time-iso ,(format-time-string "%FT%T%z" (time-add (current-time) (seconds-to-time 5)) t)))) (plist-put event :text (emacsconf-stream-format-event-reminder event)) (emacsconf-stream-schedule-reminder-timers (list event)))
+
+
+;;;###autoload
+(defun emacsconf-stream-schedule-reminders (&optional events)
+  "Schedule messages for #emacsconf-org based on EVENTS."
+  (interactive)
+	(let ((now (current-time)))
+		(cancel-function-timers #'emacsconf-stream-remind)
+		(setq events
+					(seq-filter
+					 (lambda (o) (time-less-p now (plist-get o :time)))
+					 (or events
+							 (emacsconf-stream-events))))
+		(mapc
+		 (lambda (event)
+			 (let ((timer-id
+							(format "%s-%s-%s%s"
+											(plist-get event :time-iso)
+											(plist-get event :slug)
+											(plist-get event :type)
+											(if (plist-get event :minutes)
+													(format "-%d" (plist-get event :minutes))
+												"")))
+						 (reminder-text
+							(plist-get event :text)))
+				 (when reminder-text
+					 (emacsconf-stream-cancel-timer timer-id)
+					 (add-to-list
+						'emacsconf-stream-timers
+						(cons
+						 timer-id
+						 (run-at-time
+							(time-to-seconds (time-subtract (plist-get event :time) now))
+							nil
+							#'emacsconf-stream-remind
+							event))))))
+		 events)))
+
 ;; (notifications-notify :title "Hello")
 (defun emacsconf-stream-cancel-all-timers ()
 	(interactive)
 	(cancel-function-timers #'emacsconf-update-talk-status-with-hooks)
 	(cancel-function-timers #'emacsconf-stream-update-talk-status-from-timer)
+	(cancel-function-timers #'emacsconf-stream-remind)
 	(setq emacsconf-stream-timers nil))
 
 (defun emacsconf-stream-send-to-mpv (talk-or-track command &optional parse)
@@ -1442,5 +1595,149 @@ International (CC BY-SA 4.0) license. Please observe the guidelines for conduct:
 								 ("gnu" "GNU ELPA")
 								 ("nongnu" "NonGNU ELPA")
 								 ("melpa" "MELPA")))))))
+
+(defun emacsconf-stream-complete-shift ()
+	"Complete a shift ID."
+	(completing-read "Shift: "
+                   (mapcar (lambda (o) (plist-get o :id)) emacsconf-shifts)))
+(defun emacsconf-stream-youtube-rtmp-key (shift)
+  "Return the RTMP key for SHIFT.
+When called interactively, copy it."
+	(interactive (list (emacsconf-stream-complete-shift)))
+	(if-let* ((key (alist-get "YouTube"
+														(seq-find (lambda (o)
+																				(string=
+																				 (alist-get "ID" o nil nil #'string=)
+																				 shift))
+																			emacsconf-rtmp-shifts)
+														nil nil #'string=)))
+			(progn
+				(when (called-interactively-p 'any)
+					(kill-new key)
+					(message "Copied"))
+				key)
+		(error "No key found")))
+
+(defun emacsconf-stream-heads-up-event (minutes base-time talk-info)
+  "Return a list of events.
+MINUTES can be a number or a list."
+	(cond
+	 ((numberp minutes)
+		(list
+		 (append
+			talk-info
+			(list
+			 :time
+			 (time-subtract
+				base-time
+				(seconds-to-time
+				 (* minutes
+						60)))
+			 :minutes
+			 minutes
+			 ))))
+	 ((listp minutes)
+		(seq-mapcat
+		 (lambda (m)
+			 (emacsconf-stream-heads-up-event m base-time talk-info))
+		 minutes))))
+
+(defvar emacsconf-stream-before-live-heads-up 5 "Number of minutes before go-live for speaker/host heads-up.
+If this is a list of numbers, handle those minutes. Add the number of minutes to the event as :minutes.")
+
+(defvar emacsconf-stream-before-next-talk-heads-up
+	'(5 2)
+	"List of number of minutes before next talk for speaker/host heads-up.")
+
+;; Set up timers
+(defun emacsconf-stream-events (&optional backstage prepare-for-json info)
+	"Generate a list of alists of events that need action, both human and automated.
+
+- 30 minutes before go-live: see if someone needs to be followed up with if they haven't checked in yet
+- 5 minutes before go-live: drop into the BBB to give the speaker a heads up; change the slide
+- 5 minutes before next talk:
+Host reminds the speakers so that they can wrap up any important points that they want to get on stream.
+- 2 minutes before next talk: remind the host so that they can transition smoothly
+
+If BACKSTAGE is non-nil, include mod codes and other backstage info."
+	(let* (events
+				 (emacsconf-publishing-phase 'conference)
+				 (talks
+					(emacsconf-include-next-talks
+					 (emacsconf-publish-prepare-for-display
+						(or info
+								(emacsconf-get-talk-info)))
+					 1)))
+		(mapc
+		 (lambda (talk)
+			 (let* ((talk-info
+							 (append
+								(emacsconf-filter-plist-by-field
+								 talk '(:slug :bbb-room :qa-type :track :bbb-meeting-id :channel :check-in :pad-url :title :speakers :pronouns :speakers-short :pronunciation :live-time :checkin-time :qa-backstage-url :start-time :video-time))
+								(when backstage
+									(emacsconf-filter-plist-by-field
+									 talk '(:bbb-room-with-code :bbb-mod-code)))))
+							(next-talk
+							 (when (car (plist-get talk :next-talks))
+								 (emacsconf-filter-plist-by-field
+									(car (plist-get talk :next-talks))
+									'(:title :start-time :qa-type)))))
+				 (when (plist-get talk :checkin-time)
+					 ;; Check-in information
+					 (push
+						(append
+						 (list :type 'checkin :time (plist-get talk :checkin-time))
+						 talk-info)
+						events))
+				 (when (plist-get talk :live-time)
+					 ;; Getting ready
+					 (dolist (event
+										(emacsconf-stream-heads-up-event
+										 emacsconf-stream-before-live-heads-up
+										 (plist-get talk :live-time)
+										 (append
+											(list :type 'before-live)
+											talk-info)))
+						 (push event events))
+					 ;; Going live
+					 ;; (push
+					 ;; 	(append
+					 ;; 	 (list :type 'go-live :time (plist-get talk :live-time))
+					 ;; 	 talk-info)
+					 ;; 	events)
+					 ;; Before next talk
+					 (when next-talk
+						 (plist-put next-talk :start-time-iso (format-time-string "%FT%T%z" (plist-get next-talk :start-time) t))
+						 (dolist (event
+											(emacsconf-stream-heads-up-event
+											 emacsconf-stream-before-next-talk-heads-up
+											 (plist-get next-talk :start-time)
+											 (append
+												talk-info
+												(list :type 'before-next
+															:next-talk-info
+															next-talk))))
+							 (push event events))))))
+		 talks)
+		(sort
+		 (mapcar
+			(lambda (o)
+				(plist-put o :text (emacsconf-stream-format-event-reminder o))
+				(dolist (field '(:time :live-time :checkin-time :start-time))
+					(when (plist-get o field)
+						(plist-put
+						 o
+						 (intern (concat (symbol-name field) "-iso"))
+						 (format-time-string "%FT%T%z" (plist-get o field) t))
+						(when prepare-for-json
+							(cl-remf o field))))
+
+				o)
+			events)
+		 :key (lambda (o) (plist-get o :time-iso))
+		 :lessp 'string<)))
+
+
+
 (provide 'emacsconf-stream)
 ;;; emacsconf-stream.el ends here

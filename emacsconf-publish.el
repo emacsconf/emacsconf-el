@@ -42,10 +42,10 @@
 (defcustom emacsconf-public-media-directory (concat "/ssh:orga@media.emacsconf.org:/var/www/media.emacsconf.org/" emacsconf-year "/")
   "Can be over TRAMP" :type 'string :group 'emacsconf)
 
-(defun emacsconf-publish-info-pages-for-talk (talk)
+(defun emacsconf-publish-info-pages-for-talk (talk &optional info)
 "Publish the before and after pages for this talk."
   (interactive (list (emacsconf-complete-talk-info)))
-  (let ((info (emacsconf-get-talk-info)))
+  (let ((info (or info (emacsconf-get-talk-info))))
     (emacsconf-publish-before-page talk info)
     (emacsconf-publish-after-page talk info)
 		(unless (emacsconf-publish-talk-p talk)
@@ -161,6 +161,14 @@
 						 (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))
              (format "https://media.emacsconf.org/%s/backstage/" emacsconf-year)))
 
+(defun emacsconf-publish-markup-time (time-value format &optional s)
+  "Mark up S to have TIME-VALUE."
+	(format "<span class=\"time\" data-start=\"%s\" data-format=\"%s\">%s</span>"
+					(format-time-string "%FT%T%z" time-value t)
+					format
+					(or s
+							(format-time-string format time-value))))
+
 (defun emacsconf-publish-index-card (talk)
   "Format an HTML card for TALK."
   (let* ((file-prefix (plist-get talk :file-prefix))
@@ -173,7 +181,6 @@
     ;; Add extra information to the talk
     (setq talk
           (append
-           talk
            (list
 						:video-type (or (plist-get talk :video-type) "mainVideo")
 						:time-info (emacsconf-surround "Duration: " (plist-get talk :video-duration) " minutes" "")
@@ -181,21 +188,35 @@
             :audio-html (or (plist-get video :audio) "")
 						:chapter-list (or (plist-get video :chapter-list) "")
             :resources (or (plist-get video :resources) "")
-            :extra
-            (concat
-             (if (plist-get talk :backstage)
+						:timing
+						(if (plist-get talk :backstage)
                  ;; include schedule
-                 (concat
-                  "Starts: "
-                  (format-time-string "%-I:%M %#p"
-                                      (plist-get talk :start-time))
-                  " - Q&A: " (plist-get talk :q-and-a) "\n")
-                 "")
-             (or (plist-get talk :extra) ""))
-            :speaker-info (or (plist-get talk :speakers-with-pronouns) ""))))
+                 (format "%s Check-in (%s)<br />%s Talk starts<br />%s Go-live <a href=\"%s\">Q&A: %s</a>%s<br />%s<br />"
+												 (emacsconf-publish-markup-time  (plist-get talk :checkin-time) "%-I:%M %#p UTC%z")
+												 (emacsconf-publish-markup-time (plist-get talk :checkin-time) "%Y-%m-%d")
+												 (emacsconf-publish-markup-time (plist-get talk :start-time) "%-I:%M %#p")
+												 (emacsconf-publish-markup-time (plist-get talk :live-time) "%-I:%M %#p")
+												 (plist-get talk :qa-backstage-url)
+												 (plist-get talk :qa-type)
+												 (if (equal (plist-get talk :qa-type) "live")
+														 (format " | <a href=\"%s\">pad</a>"
+																		 (plist-get talk :pad-url))
+													 "")
+												 (if (car (plist-get talk :next-talks))
+														 (format "%s Next talk start: %s %s"
+																		 (emacsconf-publish-markup-time
+																			(plist-get (car (plist-get talk :next-talks)) :start-time)
+																			"%-I:%M %#p")
+																		 (plist-get (car (plist-get talk :next-talks)) :slug)
+																		 (plist-get (car (plist-get talk :next-talks)) :title)
+																		 )
+													 ""))
+               "")
+            :speaker-info (or (plist-get talk :speakers-with-pronouns) ""))
+					 talk))
     (emacsconf-replace-plist-in-string
      talk
-     "<div class=\"vid ${video-type}\">${video-html}${audio-html}<div>${extra}</div>${time-info}${resources}${chapter-list}</div>")))
+     "${timing}<div class=\"vid ${video-type}\">${video-html}${audio-html}<div>${extra}</div>${time-info}${resources}${chapter-list}</div>")))
 
 ;; (emacsconf-publish-format-track-as-org (car emacsconf-tracks) "US/Eastern")
 ;; (emacsconf-get-talk-info)
@@ -372,12 +393,16 @@
 									(plist-get o :bbb-mod-code))
         "<td></td>")
 			(concat "<td>"
-							(if (plist-get o :bbb-room)
-									(format "<a href=\"%s\" target=\"_blank\" rel=\"noreferrer\">Join Q&A</a>" (plist-get o :bbb-room)
+							(if (plist-get o :bbb-room-with-code)
+									(format "<a href=\"%s\" target=\"_blank\" rel=\"noreferrer\">Join Q&A</a>" (plist-get o :bbb-room-with-code)
 													""))
 							"</td>")
       "<td>" (if (plist-get o :pad-url)
                  (format "<a href=\"%s\" target=\"_blank\" rel=\"noreferrer\">Pad</a>" (plist-get o :pad-url))
+               "")
+      "</td>"
+      "<td>" (if (plist-get o :transcript-pad-url)
+                 (format "<a href=\"%s\" target=\"_blank\" rel=\"noreferrer\">Transcript pad</a>" (plist-get o :transcript-pad-url))
                "")
       "</td>"
       "<td>" (format "<a href=\"%s\" target=\"_blank\" rel=\"noreferrer\">Chat</a>" (plist-get o :webchat-url))
@@ -422,7 +447,7 @@
 							 (lambda (day)
 								 (format
 									"<tr><th colspan=\"7\" style=\"text-align: left\">%s</th></tr>
-<tr><th>Talk start</th><th>BBB start</th><th>Talk ID</th><th>Q&A type</th><th>Mod code</th><th>BBB</th><th>Pad</th><th>Chat</th><th>Title</th><th>Speakers</th></tr>
+<tr><th>Talk start</th><th>BBB start</th><th>Talk ID</th><th>Q&A type</th><th>Mod code</th><th>BBB</th><th>Pad</th><th>Transcript</th><th>Chat</th><th>Title</th><th>Speakers</th></tr>
 %s"
 									(car day) (emacsconf-publish-format-res-talks (cdr day))))
 							 (seq-group-by
@@ -589,7 +614,7 @@
 						:transcript-details
 						(if (and (plist-get talk :backstage)
 										 (emacsconf-talk-file talk "--main.vtt"))
-								(format "<details><a name=\"transcript-%s\"></a><summary>Transcript</summary>%s</details"
+								(format "<details><a name=\"transcript-%s\"></a><summary>Transcript</summary>%s</details>"
 												(plist-get talk :slug)
 												(emacsconf-publish-format-transcript talk nil nil nil 'html))
 							"")
@@ -871,7 +896,7 @@ ${alternate-apac-info}\n")))
 	 "\nThe following image shows where the talk is in the schedule for "
 	 (format-time-string "%a %Y-%m-%d" (plist-get talk :start-time) emacsconf-timezone) ". Solid lines show talks with Q&A via BigBlueButton. Dashed lines show talks with Q&A via IRC or Etherpad."
 	 (format "<div class=\"schedule-in-context schedule-svg-container\" data-slug=\"%s\">\n" (plist-get talk :slug))
-	 (let* ((width 700) (height 150)
+	 (let* ((width 700) (height 200)
 					(talk-date (format-time-string "%Y-%m-%d" (plist-get talk :start-time) emacsconf-timezone))
 					(start (date-to-time (concat talk-date "T" emacsconf-schedule-start-time emacsconf-timezone-offset)))
 					(end (date-to-time (concat talk-date "T" emacsconf-schedule-end-time emacsconf-timezone-offset)))
@@ -970,48 +995,68 @@ If LAST-SPEAKER is specified, add a new paragraph if the speaker changes."
 							video-id
 							text))))
 
+(defun emacsconf-publish-ikiwiki-quote-text-for-directive (s)
+  "Prepare S for inclusion in a directive."
+	(seq-reduce (lambda (val cur)
+								(replace-regexp-in-string (car cur) (cdr cur) val))
+							'(("\\[" . "\\\\[")
+								("\\]" . "\\\\]")
+								("\"" . "&quot;")
+								("\\." . "\\\\."))
+							(string-trim s)))
+
 (defun emacsconf-format-transcript-from-list (subtitles video-id &optional lang format)
   "Return subtitle directives for SUBTITLES."
   (let ((subed-sanitize-functions nil))
     (when (stringp subtitles) (setq subtitles (subed-parse-file subtitles))))
 	(replace-regexp-in-string
-	 "^</p>\\|<p>$" ""
-	 (mapconcat
-		(lambda (sub)
-			(let* ((msecs (elt sub 1))
-						 (text (replace-regexp-in-string
-										"^#" "\\\\#"
-										(replace-regexp-in-string
-										 "*" "\\\\*"
-										 (replace-regexp-in-string "\"" "&quot;" (elt sub 3)))))
-						 (start (concat (format-seconds "%02h:%02m:%02s" (/ (floor msecs) 1000))
-														"." (format "%03d" (mod (floor msecs) 1000))))
-						 last-speaker)
-				(prog1
-						(if (eq format 'html)
-								(emacsconf-publish-format-transcript-cue-as-html sub last-speaker video-id)
-							(if (and (elt sub 4)
-											 (not
-												(string= (subed-record-remove-directives (elt sub 4)) "")))
-									(format "\n<div class=\"transcript-heading\">[[!template new=\"1\" text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s]]</div>[[!template new=\"1\" text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s]]"
-													(replace-regexp-in-string
-													 "\"" "&quot;"
-													 (replace-regexp-in-string "\\." "\\\\." (string-trim (replace-regexp-in-string "^NOTE[ \n]" "" (subed-record-remove-directives (elt sub 4))))))
-													start
-													video-id
-													(emacsconf-surround " lang=\"" lang "\"" "")
-													(replace-regexp-in-string "\"" "&quot;" (elt sub 3))
-													start
-													video-id
-													(emacsconf-surround " lang=\"" lang "\"" ""))
-								(format
-								 "[[!template text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s]]"
-								 (replace-regexp-in-string "\"" "&quot;" text)
-								 start
-								 video-id
-								 (emacsconf-surround " lang=\"" lang "\"" ""))))
-					(setq last-speaker (subed-speaker sub)))))
-		subtitles "\n")))
+	 "<div>\n*</div>" ""
+	 (concat
+		"<div>"
+		(mapconcat
+		 (lambda (sub)
+			 (let* ((msecs (elt sub 1))
+							(text (replace-regexp-in-string
+										 "^#" "\\\\#"
+										 (replace-regexp-in-string
+											"*" "\\\\*"
+											(replace-regexp-in-string "\"" "&quot;" (elt sub 3)))))
+							(start (concat (format-seconds "%02h:%02m:%02s" (/ (floor msecs) 1000))
+														 "." (format "%03d" (mod (floor msecs) 1000))))
+							last-speaker)
+				 (prog1
+						 (if (eq format 'html)
+								 (emacsconf-publish-format-transcript-cue-as-html sub last-speaker video-id)
+							 (if (and (elt sub 4)
+												(not
+												 (string= (subed-record-remove-directives (elt sub 4)) "")))
+									 (format "\n</div><div class=\"transcript-heading\">[[!template new=\"1\" text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s]]</div><div>[[!template new=\"1\" text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s]]"
+													 (emacsconf-publish-ikiwiki-quote-text-for-directive
+														(replace-regexp-in-string "^NOTE[ \n]" "" (subed-record-remove-directives (elt sub 4))))
+													 start
+													 video-id
+													 (emacsconf-surround " lang=\"" lang "\"" "")
+													 (emacsconf-publish-ikiwiki-quote-text-for-directive
+														(elt sub 3))
+													 start
+													 video-id
+													 (emacsconf-surround " lang=\"" lang "\"" ""))
+								 (format
+									"%s[[!template text=\"\"\"%s\"\"\" start=\"%s\" video=\"%s\" id=\"subtitle\"%s%s]]"
+									(if (not (string= last-speaker (subed-speaker sub)))
+											"</div><div>"
+										"")
+									(emacsconf-publish-ikiwiki-quote-text-for-directive
+									 (elt sub 3))
+									start
+									video-id
+									(emacsconf-surround " lang=\"" lang "\"" "")
+									(if (not (string= last-speaker (subed-speaker sub)))
+											" new=\"1\""
+										""))))
+					 (setq last-speaker (subed-speaker sub)))))
+		 subtitles "\n")
+		"</div>")))
 
 (defun emacsconf-publish-format-transcript (talk &optional video-id lang title format)
   "Format the transcript for TALK, adding paragraph markers when possible."
@@ -1162,9 +1207,11 @@ Back to the [[talks]]  \n"
 	"Return the sequence of TALKS to publish."
   (seq-filter 'emacsconf-publish-talk-p
               (sort (copy-sequence (or talks emacsconf-schedule-draft (emacsconf-filter-talks (emacsconf-get-talk-info))))
-										(if (member emacsconf-publishing-phase '(schedule conference))
-												#'emacsconf-sort-by-scheduled
-											#'emacsconf-sort-by-track-then-schedule))))
+										#'emacsconf-sort-by-track-then-schedule
+										;; (if (member emacsconf-publishing-phase '(schedule conference))
+										;; 		#'emacsconf-sort-by-scheduled
+										;; 	)
+										)))
 
 (defun emacsconf-publish-info-pages (&optional info)
   "Populate year/info/*-nav, -before, and -after files."
@@ -1316,7 +1363,7 @@ Entries are sorted chronologically, with different tracks interleaved."
                                   (format-time-string "%Y-%m-%d" o emacsconf-timezone)
                                   (format-time-string "%a %b %-e" o emacsconf-timezone)))
                         dates))
-         (height 150)
+         (height 200)
          (width 600))
     (concat
      (mapconcat (lambda (day)
@@ -1429,6 +1476,53 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 						(emacsconf-publish-format-main-schedule track-talks)))))
 			emacsconf-tracks "\n\n"))))
 
+;; TODO: Make this asynchronous
+;;;###autoload
+(defun emacsconf-publish-all-schedules ()
+  "Update all schedule-related files."
+  (interactive)
+	(async-start
+	 `(lambda ()
+			,(async-inject-variables "\\`emacsconf\\|load-path")
+			(require 'emacsconf-publish)
+			(require 'emacsconf-stream)
+			(require 'emacsconf)
+			(require 'subed)
+			(require 'subed-tsv)
+			(require 'memoize)
+			(require 'subed-vtt)
+			(require 'subed-record)
+			(message "Updating backstage index...")
+			(emacsconf-publish-backstage-index)
+			(memoize 'emacsconf-get-talk-info "5 seconds")
+			(message "Republishing organizer notebook...")
+			(with-current-buffer
+					(find-file-noselect (expand-file-name
+															 "index.org"
+															 (expand-file-name
+																"organizers-notebook"
+																(expand-file-name
+																 emacsconf-year
+																 emacsconf-directory))))
+				(org-md-export-to-markdown))
+			(message "Updating watch pages...")
+			(emacsconf-publish-watch-pages)
+			(message "Updating json...")
+			(emacsconf-publish-talks-json-to-files)
+			(message "Updating info pages...")
+			(emacsconf-publish-info-pages)
+			(message "Updating ical...")
+			(emacsconf-ical-generate-all)
+			(message "Updating schedule org...")
+			(emacsconf-publish-schedule-org-files)
+			(message "Updating checkin PDFs...")
+			(emacsconf-stream-generate-all-checkin-pdfs)
+			(message "Updating in-between pages...")
+			(emacsconf-stream-generate-in-between-pages)
+			(memoize-restore 'emacsconf-get-talk-info))
+	 (lambda (&rest result)
+		 (message "Remember to also recompile intros if needed. %s" result))))
+
 (defun emacsconf-publish-schedule (&optional info)
 	"Generate the schedule or program."
   (interactive)
@@ -1444,13 +1538,13 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 																			 (expand-file-name emacsconf-year emacsconf-directory))
 			 (emacsconf-publish-program-without-times info))
 		 (with-temp-file (expand-file-name
-										 "draft-schedule.md"
-										 (expand-file-name emacsconf-year emacsconf-directory))
-      (insert
-			 "[[!sidebar content=\"\"]]\n\n"
-       "This is a *DRAFT* schedule.\n"
-       (let ((emacsconf-publishing-phase 'schedule))
-         (emacsconf-publish-format-interleaved-schedule info)))))))
+											"draft-schedule.md"
+											(expand-file-name emacsconf-year emacsconf-directory))
+       (insert
+				"[[!sidebar content=\"\"]]\n\n"
+				"This is a *DRAFT* schedule.\n"
+				(let ((emacsconf-publishing-phase 'schedule))
+					(emacsconf-publish-format-interleaved-schedule info)))))))
 
 (defun emacsconf-format-talk-link (talk)
   (and talk (if (plist-get talk :slug)
@@ -1497,7 +1591,6 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 																			(_ nil))
 														:time (plist-get o :time)
 														:q-and-a (plist-get o :qa-link)
-														:note (plist-get o :sched-note)
 														:pad (and emacsconf-publish-include-pads
 																			(not (string= "pad" (plist-get o :qa-type)))
 																			(plist-get o :pad-url))
@@ -1528,6 +1621,7 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
                          :speakers (plist-get o :speakers)
 												 :track (if (member emacsconf-publishing-phase '(schedule conference)) (plist-get o :track))
                          :watch (plist-get o :watch-url)
+												 :schednote (plist-get o :sched-note)
 												 :slug (plist-get o :slug)
                          :note
                          (string-join
@@ -1615,14 +1709,16 @@ Use FILES as the file list, or look in the cache directory."
 	 "People are working on these ones, yay! <a href=\"https://emacsconf.org/captioning\">Captioning process/tips</a>"
 	 (lambda (f)
 		 (append
-			f
 			(list :extra
 						(concat "<div class=\"caption-note\">"
 										(emacsconf-surround "Being captioned by " (plist-get f :captioner) " " "")
 										(emacsconf-surround "Note: " (plist-get f :caption-note) "" "")
-										"</div>")
+										"</div>"
+										(or (plist-get f :extra) ""))
 						:files
-						(emacsconf-publish-talk-files f files))))))
+						(emacsconf-publish-talk-files f files))
+			f
+			))))
 
 (defun emacsconf-publish-backstage-list (talks files header-description &optional description modify-func)
 	"Display a list of TALKS.
@@ -1647,7 +1743,20 @@ If MODIFY-FUNC is specified, use it to modify the talk."
 													(if (functionp modify-func)
 															(funcall modify-func f)
 														f))))
-							talks "\n")))
+							talks
+							"\n")))
+
+;;;###autoload
+(defun emacsconf-publish-schedule-svg ()
+  "Publish the schedule SVG."
+  (interactive)
+	(let* ((emacsconf-publishing-phase 'conference)
+				 (img (emacsconf-schedule-svg
+							 800 500
+							 (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info)))))
+		(with-temp-file (expand-file-name "talks.svg"
+																			emacsconf-public-media-directory)
+			(svg-print img))))
 
 (defun emacsconf-publish-backstage-index (&optional filename dest)
 	"Render the backstage index to FILENAME."
@@ -1658,7 +1767,11 @@ If MODIFY-FUNC is specified, use it to modify the talk."
                  emacsconf-cache-dir))
 	(emacsconf-current-org-notebook-refresh-schedule)
   (setq filename (or filename (expand-file-name "index.html" dest)))
-  (let ((info (or emacsconf-schedule-draft (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info)))))
+  (let* ((info (emacsconf-include-next-talks
+								(emacsconf-filter-talks
+								 (or emacsconf-schedule-draft
+										 (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))))
+								1)))
     (with-temp-file filename
       (let* ((talks
               (mapcar
@@ -1667,14 +1780,17 @@ If MODIFY-FUNC is specified, use it to modify the talk."
 																	:chapter-file (emacsconf-talk-file o "--main--chapters.vtt")
 																	:caption-file (emacsconf-talk-file o "--main.vtt")
 																	:extra
-																	(if (plist-get o :caption-note)
-																			(concat "<div class=\"caption-note\">" (plist-get o :caption-note) "</div>") "")
-																	:backstage t) o))
-							 (emacsconf-filter-talks info)))
+																	(concat
+																	 (if (plist-get o :caption-note)
+																			 (concat "<div class=\"caption-note\">" (plist-get o :caption-note) "</div>") "")
+																	 (or (plist-get o :extra) ""))
+																	:backstage t)
+														o))
+							 info))
              (by-status (seq-group-by (lambda (o) (plist-get o :status)) talks))
 						 (unnormalized (seq-filter (lambda (o)
-														(and (emacsconf-talk-file o "--reencoded.opus")
-																 (not (emacsconf-talk-file o "--normalized.opus"))))
+																				 (and (emacsconf-talk-file o "--reencoded.opus")
+																							(not (emacsconf-talk-file o "--normalized.opus"))))
 																			 talks))
              (files (directory-files dest))) ;emacsconf-backstage-dir  very slow right now
         (insert
@@ -1682,12 +1798,24 @@ If MODIFY-FUNC is specified, use it to modify the talk."
 					"<html><head><title>%s %s backstage</title><meta charset=\"UTF-8\"><link rel=\"stylesheet\" href=\"/style.css\" /></head><body>"
 					emacsconf-name
 					emacsconf-year)
+				 "<div>Talk index: "
+				 (mapconcat
+					(lambda (track)
+						(format "<a href=\"index-%s.html\">%s</a>"
+										(plist-get track :id)
+										(plist-get track :id)))
+					emacsconf-tracks
+					" | ")
+				 (format " - <a href=\"https://pad.emacsconf.org/private-%s-%s\">hyperlists</a>"
+								 emacsconf-private-pad-prefix
+								 emacsconf-year)
+				 "</div>"
 				 (if (file-exists-p (expand-file-name "include-in-index.html" emacsconf-cache-dir))
              (with-temp-buffer (insert-file-contents (expand-file-name "include-in-index.html" emacsconf-cache-dir)) (buffer-string))
            "")
 				 "<p>Schedule by status: (gray: waiting, light yellow: processing, yellow: to assign, light blue: captioning, light green: to check, green: captioned and ready)<br />We manually update this based on conf.org and the wiki repository, so don't worry if your submission isn't up yet; feel free to follow up with organizers. <a href=\"#file-explanation\">Explanation of file suffixes</a></br />"
 				 (let* ((emacsconf-schedule-svg-modify-functions '(emacsconf-schedule-svg-color-by-status))
-								(img (emacsconf-schedule-svg 800 200 info)))
+								(img (emacsconf-schedule-svg 800 500 info)))
 					 (with-temp-buffer
 						 (mapc (lambda (node)
 										 (dom-set-attribute
@@ -1859,7 +1987,37 @@ answers without needing to listen to everything again. You can see <a href=\"htt
 				 (if (file-exists-p (expand-file-name "include-in-index-footer.html" emacsconf-cache-dir))
              (with-temp-buffer (insert-file-contents (expand-file-name "include-in-index-footer.html" emacsconf-cache-dir)) (buffer-string))
            "")
-         "</body></html>"))))
+         "<a name=\"file-explanation\"></a> Explanation of files:
+
+<dl>
+	<dt>--backstage-waveform.png</dt>
+	<dd>This shows the waveform of the audio track of the video. Handy for double-checking that we haven't accidentally lost the audio for a file, and it also helps us visually check if the volume levels are very different.</dd>
+	<dt>--main--chapters.vtt</dt>
+	<dd>Chapters for the captions. Generated from --main.vtt, so edit the chapter NOTE comments there.</dd>
+	<dt>--main.vtt</dt>
+	<dd>Captions</dd>
+	<dt>--main.webm</dt>
+	<dd>The video that will be played and published</dd>
+	<dt>--normalized.opus</dt>
+	<dd>Normalized audio.</dd>
+	<dt>--original.*</dt>
+	<dd>The speaker's original upload</dd>
+	<dt>--reencoded.json</dt>
+	<dd>Word timing data from WhisperX</dd>
+	<dt>--reencoded--backstage--split.txt</dt>
+	<dd>Reflowed text using <a href=\"https://gitlab.com/jun8git/sub-seg\">sub-seg</a> </dd>
+	<dt>--reencoded.opus</dt>
+	<dd>Audio extracted from the speaker's original video. Not yet normalized.</dd>
+	<dt>--reencoded.srt</dt>
+	<dd>SubRip transcript produced by the WhisperX captioning process. Might be superceded by main.vtt. If there's no main.vtt yet, you can edit these captions if you prefer working with SRT.</dd>
+	<dt>--reencoded.txt</dt>
+	<dd>Text transcript produced by the WhisperX captioning process. Might be superceded by main.vtt. If there's no main.vtt yet, you can edit these captions if you prefer working with text. We can realign them with the video to get timestamps.</dd>
+	<dt>--reencoded.vtt</dt>
+	<dd>Text transcript produced by the WhisperX captioning process. Might be superceded by main.vtt. If there's no main.vtt yet, you can edit these captions if you prefer working with VTT.</dd>
+	<dt>--reencoded.webm</dt>
+	<dd>Video converted from --original.*. Might not have normalized audio yet.</dd>
+</dl>
+</body></html>"))))
   (when (and (called-interactively-p 'any)
              (eq (window-system) 'x))
     (emacsconf-backstage-web)))
@@ -2168,11 +2326,26 @@ ${include}
 (defun emacsconf-publish-talks-json-to-files ()
 	"Export talk information as JSON so that we can use it in shell scripts."
 	(interactive)
-	(mapc (lambda (dir)
-					(when (and dir (file-directory-p dir))
-						(with-temp-file (expand-file-name "talks.json" dir)
-							(insert (emacsconf-publish-talks-json)))))
-				(list emacsconf-res-dir emacsconf-ansible-directory emacsconf-public-media-directory)))
+	(let* ((emacsconf-publishing-phase 'conference)
+				 (events-json (json-encode
+											 (seq-into (emacsconf-stream-events nil t) 'vector)))
+				 (backstage-events-json
+					(json-encode
+					 (seq-into (emacsconf-stream-events t t) 'vector)))
+				 (talks-json (emacsconf-publish-talks-json)))
+		(mapc (lambda (dir)
+						(when (and dir (file-directory-p dir))
+							(with-temp-file (expand-file-name "talks.json" dir)
+								(insert talks-json))
+							(with-temp-file (expand-file-name "events.json" dir)
+								(insert events-json))))
+					(list emacsconf-res-dir emacsconf-ansible-directory emacsconf-public-media-directory))
+		(mapc (lambda (dir)
+						(with-temp-file (expand-file-name "events.json" dir)
+							(insert backstage-events-json)))
+					(list emacsconf-backstage-dir))))
+
+(defvar emacsconf-conduct-url (concat emacsconf-base-url "conduct/") "URL for guidelines for conduct.")
 
 (defun emacsconf-talks-csv ()
   "Make a CSV of the talks.
@@ -2238,8 +2411,6 @@ ${include}
                (cons '("Conference" "Slug" "Title" "Speakers" "Talk page URL" "Video URL" "Date" "Duration" "SHA" "Youtube URL" "Toobnix URL")
                      results)
                nil)))))
-
-(defvar emacsconf-conduct-url (concat emacsconf-base-url "conduct/") "URL for guidelines for conduct.")
 
 (defun emacsconf-generate-pad-template (emacsconf-info)
   "Generate a template for copying and pasting into the pad.
@@ -2594,11 +2765,11 @@ This video is available under the terms of the Creative Commons Attribution-Shar
          (by-day (emacsconf-by-day info))
          (year-dir (expand-file-name emacsconf-year emacsconf-directory))
          (width 800)
-         (height 300))
+         (height 500))
     (emacsconf-publish-with-wiki-change
       (with-temp-file (expand-file-name "schedule-image.md" year-dir)
         (insert "<div class=\"schedule-svg-container\">")
-        (svg-print (emacsconf-schedule-svg 800 300 info))
+        (svg-print (emacsconf-schedule-svg width height info))
         (insert "</div>"))
       (mapc (lambda (day)
               (let ((start (date-to-time (concat (car day) "T" emacsconf-schedule-start-time emacsconf-timezone-offset)))
@@ -2959,7 +3130,7 @@ The live Q&A room for ${title} is now open. You should be redirected to <a href=
 The Q&A room for ${title} has finished. You can find more information about the talk at <a href=\"${base-url}${url}\">${base-url}${url}</a>.</body></html>")
 					('mod
            "<html><head><meta http-equiv=\"refresh\" content=\"0; URL=${bbb-room}?viewerCode=${bbb-mod-code}\"></head><body>
-The live Q&A room for ${title} is now open. You should be redirected to <a href=\"${bbb-room}?viewerCode=${bbb-mod-code}\">${bbb-room}/join?viewerCode=${bbb-mod-code}</a> automatically, but if not, please visit the URL manually to moderate the Q&A.</body></html>")
+The live Q&A room for ${title} is now open. You should be redirected to <a href=\"${bbb-room-with-code}\">${bbb-room-with-code}</a> automatically, but if not, please visit the URL manually to moderate the Q&A.</body></html>")
           (_
            "<html><head><body>
 There is no live Q&A room for ${title}. You can find more information about the talk at <a href=\"${base-url}${url}\">${base-url}${url}</a>.</body></html>"
@@ -3454,5 +3625,14 @@ Tends to be quota-limited, though."
 																					 (plist-get talk :file-prefix))
 																 "")))
 						(insert new-entry)))))))
+
+(defun emacsconf-publish-past-info-page (year talk-id)
+  "Update previous info page in YEAR for TALK-ID."
+	(interactive "MYear: \nMTalk ID: \n")
+  (let* ((emacsconf-year year)
+				 (emacsconf-publishing-phase 'harvest)
+				 (info (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info-from-file (format "~/proj/emacsconf/%s/private/conf.org" emacsconf-year))))
+				 (talk (emacsconf-resolve-talk talk-id info)))
+		(emacsconf-publish-info-pages-for-talk talk info)))
 ;;
 (provide 'emacsconf-publish)

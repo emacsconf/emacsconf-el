@@ -410,6 +410,28 @@ Create it if necessary."
 	(set-fill-column 60)
 	(set-transient-map emacsconf-subed-split-map t))
 
+(defun emacsconf-subed-before-qa-subtitles ()
+  "Create the before-qa segments as subtitles.
+Call from a blank subtitle file."
+	(interactive)
+	(subed-auto-insert)
+	(mapc
+	 (lambda (sub) (apply #'subed-append-subtitle nil (cdr sub)))
+	 (seq-map-indexed
+		(lambda (talk i)
+			(list
+			 nil
+			 0
+			 0
+			 (emacsconf-pad-qa-description talk)
+			 (format "#+OUTPUT: %s--backstage--before-qa.webm\n[[file:%s]]"
+							 (plist-get talk :file-prefix)
+							 (expand-file-name
+								(concat (plist-get talk :slug) ".png")
+								(expand-file-name "before-qa"
+																	emacsconf-stream-asset-dir)))))
+		(emacsconf-talks-with-non-bbb-qa))))
+
 (defun emacsconf-subed-intro-subtitles ()
 	"Create the introduction as subtitles."
 	(interactive)

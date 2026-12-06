@@ -458,7 +458,6 @@ Pairs with `emacsconf-schedule-dump-sexp'."
 								`((y . 5)
 									(dy . ".4em"))
 							`((y . ,(- height label-margin -5))
-								(font-size . 10)
 								(text-anchor . "left"))))
 					 (svg--encode-text (format-time-string "%-l %p %Z" time emacsconf-timezone)))))
 				(setq time (time-add time (seconds-to-time 3600)))))

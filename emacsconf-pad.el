@@ -52,14 +52,25 @@ You can find it in $ETHERPAD_PATH/APIKEY.txt"
   (interactive "MPad ID: ")
   (switch-to-buffer (url-retrieve-synchronously (format "%sapi/1/deletePad?apikey=%s&padID=%s" emacsconf-pad-base emacsconf-pad-api-key pad-id))))
 
-(defun emacsconf-pad-json-request (url &optional display-result)
-  (with-current-buffer (url-retrieve-synchronously url)
-    (goto-char (point-min))
-    (re-search-forward "^$")
-    (let ((result (json-read)))
-      (when display-result (prin1 result))
-      (kill-buffer)
-      result)))
+(defvar emacsconf-pad-sync t "Non-nil means make synchronous requests.")
+
+(defun emacsconf-pad-json-request (url &optional display-result callback)
+	(if emacsconf-pad-sync
+			(with-current-buffer (url-retrieve-synchronously url)
+				(goto-char (point-min))
+				(re-search-forward "^$")
+				(let ((result (json-read)))
+					(when display-result (prin1 result))
+					(kill-buffer)
+					result))
+		(url-retrieve
+		 url
+		 (lambda (&rest _)
+			 (when callback
+				 (goto-char (point-min))
+				 (re-search-forward "^$")
+				 (let ((result (json-read)))
+					 (funcall callback result)))))))
 
 (defun emacsconf-pad-create-pad (pad-id)
   (interactive "MPad ID: ")
@@ -100,16 +111,34 @@ You can find it in $ETHERPAD_PATH/APIKEY.txt"
                          (url-hexify-string text))
                  (called-interactively-p 'any)))
 
+;; Doesn't seem to work?
+(defun emacsconf-pad-get-revision-changeset (pad-id i)
+  "Return revision."
+  (emacsconf-pad-json-request
+	 (format "%sapi/1/getRevisionChangeset?apikey=%s&padID=%s&rev=%s"
+					 emacsconf-pad-base
+					 (url-hexify-string emacsconf-pad-api-key)
+					 (url-hexify-string pad-id)
+					 i)))
+
+(defun emacsconf-pad-get-revisions-count (pad-id)
+  "Return the number of revisions."
+  (emacsconf-pad-json-request
+	 (format "%sapi/1/getRevisionsCount?apikey=%s&padID=%s"
+					 emacsconf-pad-base
+					 (url-hexify-string emacsconf-pad-api-key)
+					 (url-hexify-string pad-id))))
+
 (defun emacsconf-pad-get-html (pad-id)
   (interactive "MPad ID: ")
 	(assoc-default
 	 'html
 	 (assoc-default 'data
 									(emacsconf-pad-json-request (format "%sapi/1/getHTML?apikey=%s&padID=%s"
-																											emacsconf-pad-base
-																											(url-hexify-string emacsconf-pad-api-key)
-																											(url-hexify-string pad-id))
-																							(called-interactively-p 'any)))))
+																				 emacsconf-pad-base
+																				 (url-hexify-string emacsconf-pad-api-key)
+																				 (url-hexify-string pad-id))
+																 (called-interactively-p 'any)))))
 
 (defun emacsconf-pad-set-html (pad-id html)
 	"Set PAD-ID contents to the given HTML."
@@ -233,8 +262,9 @@ ${next-talk-list}
        :notes (string-join (make-list 6 "<li></li>"))
        :questions
        (string-join (make-list 6 "<li>Q: <ul><li>A: </li></ul></li>"))
+			 :name emacsconf-name
        :year emacsconf-year)
-      "<div><strong>EmacsConf ${year}</strong> - this pad is for general conference-related questions and feedback</div>
+      "<div><strong>${name} ${year}</strong> - this pad is for general conference-related questions and feedback</div>
 <div>All talks: ${base-url}${year}/talks - see specific talk pages for links to their Etherpads</div>
 <div>Conference hallway IRC channel: https://chat.emacsconf.org/#/connect?join=emacsconf or #emacsconf on libera.chat network</div>
 <div>Organizers channel: https://chat.emacsconf.org/#/connect?join=emacsconf,emacsconf-org or #emacsconf-org on libera.chat network</div>
@@ -276,6 +306,39 @@ ${next-talk-list}
           (let-alist (emacsconf-pad-get-last-edited pad-id)
             (org-entry-put (point) "PAD_RESET" (number-to-string .data.lastEdited))))))))
 
+(defun emacsconf-pad-prepopulate-transcript-pad (o &optional force)
+	"Fill in the pad for O."
+  (interactive (list (emacsconf-complete-talk-info)
+										 current-prefix-arg))
+  (let ((pad-id (concat (emacsconf-pad-id o) "-transcript")))
+    (emacsconf-pad-create-pad pad-id)
+    (when (or (or force emacsconf-pad-force-all)
+              (not (emacsconf-pad-modified-p pad-id "PAD_TRANSCRIPT_RESET"))
+              (and (called-interactively-p)
+                   (progn
+                     (browse-url (emacsconf-pad-url o))
+                     (y-or-n-p (format "%s might have been modified. Reset? " (plist-get o :slug))))))
+      (emacsconf-pad-set-html
+       pad-id
+			 (emacsconf-replace-plist-in-string
+				o
+				"Transcript for ${title} - ${speakers}<br />
+Talk page: ${absolute-url}<br />
+Main pad for Q&A: ${pad-url}<br />
+
+This transcript is automatically generated and contains errors.<br/><br/>
+"))
+      (save-window-excursion
+        (emacsconf-with-talk-heading (plist-get o :slug)
+          (let-alist (emacsconf-pad-get-last-edited pad-id)
+            (org-entry-put (point) "PAD_TRANSCRIPT_RESET"
+													 (number-to-string .data.lastEdited))))))))
+
+(defun emacsconf-pad-prepopulate-all-talk-transcripts (&optional info)
+  (interactive)
+  (mapc #'emacsconf-pad-prepopulate-transcript-pad
+        (or info (emacsconf-get-talk-info))))
+
 (defun emacsconf-pad-prepopulate-all-talks (&optional info)
   (interactive)
   (mapc #'emacsconf-pad-prepopulate-talk-pad
@@ -303,16 +366,17 @@ ${next-talk-list}
   `(progn
      (with-current-buffer (find-file emacsconf-org-file)
        (goto-char (org-find-property "SLUG"
-                                     (if (string-match "^[0-9]+-\\(.*\\)$" ,pad-id)
+                                     (if (string-match "^[0-9]+-\\(.*?\\)\\(-transcript\\)?$" ,pad-id)
                                          (match-string 1 ,pad-id)
                                        "meta")))
        ,@body)))
 
-(defun emacsconf-pad-modified-p (pad-id)
+(defun emacsconf-pad-modified-p (pad-id &optional prop)
   (save-window-excursion
     (save-excursion
       (let ((cached-last-modified (emacsconf-pad-with-heading pad-id
-																		(org-entry-get (point) "PAD_RESET")))
+																		(org-entry-get (point)
+				  																				 (or prop "PAD_RESET"))))
             (result (emacsconf-pad-get-last-edited pad-id)))
         (let-alist result
 					(and cached-last-modified
@@ -412,7 +476,7 @@ ${next-talk-list}
 				<li>quit OBS</li>
 				<li><em>track-obs</em></li></ul>
 		</li></ul></li>
-	<li>[ ] OBS - Settings - update the RTMP stream key: <strong>${youtube-rtmp}</strong></li>
+	<li>[ ] OBS - Settings - update the RTMP stream key: <strong>emacsconf-stream-youtube-rtmp-key ${shift-id}</strong></li>
 	<li>[ ] Start recording AND start streaming. (Alt-2, switch to workspace 2; Alt-Shift-2, move something to workspace 2).</li>
 	<li>[ ] Watch the stream with MPV on your local system: <strong>mpv https://live0.emacsconf.org/emacsconf/${track-id}.webm &</strong></li>
 	<li>[ ] Check 480p by viewing it : <strong>mpv https://live0.emacsconf.org/emacsconf/${track-id}-480p.webm &</strong></li>
@@ -428,6 +492,7 @@ ${next-talk-list}
 				 "")
 			 "
 <li>[ ] ${coord}: update the status page on live.emacsconf.org by changing emacsconf-tracks and calling emacsconf-stream-update-status-page</li>
+<li>[ ] Confirm that the streaming user has connected to Mumble, is in the ${channel} channel, and can hear what we say on Mumble.</li>
 <li>${stream}: OR: <ul>
      <li>start emacs and use M-x emacsconf-stream-display-clock-and-countdown. time and message are optional</li>
      <li>display the in-between slide for the next talk</li></ul></li>
@@ -620,8 +685,7 @@ ${bbb-checklist}</li>")
 					(plist-get (emacsconf-resolve-shift shift) :id)))
 
 (defun emacsconf-pad-prepopulate-shift-hyperlist (shift &optional info)
-  (interactive (list (completing-read "Shift: "
-                                      (mapcar (lambda (o) (plist-get o :id)) emacsconf-shifts))))
+  (interactive (list (emacsconf-stream-complete-shift)))
   (when (stringp shift)
     (setq shift (seq-find (lambda (o) (string= (plist-get o :id) shift)) emacsconf-shifts)))
   (unless info (setq info (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))))
@@ -680,6 +744,7 @@ ${bbb-checklist}</li>")
 							 (list :start-hhmm (format-time-string "%-l:%M %p" (plist-get talk :start-time) emacsconf-timezone)
 										 :expanded-intro (emacsconf-pad-expand-intro talk)
 										 :intro-url (format "%s%s/backstage/%s--intro.webm" emacsconf-media-base-url emacsconf-year (plist-get talk :file-prefix))
+										 :bbb-mod-code (plist-get talk :bbb-mod-code)
 										 :mumble (concat emacsconf-id "-" (plist-get (emacsconf-get-track talk) :id))
 										 :open-qa (if emacsconf-qa-start-open ""
 																"<li>Decide when to open the Q&A BBB up to everyone. Let ${coord} know.</li>")
@@ -694,6 +759,7 @@ ${bbb-checklist}</li>")
 											(format "<li><strong>%s NOTE for ${slug}:</strong> "
 															(format-time-string "%-l:%M %p" (plist-get talk :start-time) emacsconf-timezone))
 											(plist-get talk :hyperlist-note) "</li>" "")
+										 :live-in-2 (format-time-string "%-l:%M %p" (time-subtract (plist-get talk :start-time) (seconds-to-time 120)) emacsconf-timezone)
 										 :next-talk-in-5 (if next-talk (format-time-string "%-l:%M %p" (time-subtract (plist-get next-talk :start-time) (seconds-to-time 300)) emacsconf-timezone) "")
 										 :next-talk-in-2 (if next-talk (format-time-string "%-l:%M %p" (time-subtract (plist-get next-talk :start-time) (seconds-to-time 120)) emacsconf-timezone) "")
 										 :next-talk-in-1 (if next-talk (format-time-string "%-l:%M %p" (time-subtract (plist-get next-talk :start-time) (seconds-to-time 60)) emacsconf-timezone) ""))
@@ -721,7 +787,9 @@ ${bbb-checklist}</li>")
 										"<li>[ ] <strong>${qa-hhmm}</strong> ${slug} Q&A mumble: Join ${mumble} in Mumble. Bring the speaker into the right channel if needed. Invite people to put their questions in the Etherpad and read questions and answers from there. ${pad-url} Paste questions into Mumble chat or read them out loud.</li>")
 									 ((rx "live")
 										(concat
-										 "<li>[ ] <strong>${qa-hhmm} ${slug} Q&A live</strong> (on stream until ${end-of-qa}): Use mod code <strong>${bbb-mod-code}</strong> to join ${bbb-backstage} . START RECORDING. Invite people to put their questions in the Etherpad, and read questions from there. ${pad-url}</li>
+										 "
+<li>[ ] <strong>${live-in-2} ${slug}</strong> Give the speaker a heads-up that they'll go live in about 2 minutes.</li>
+<li>[ ] <strong>${qa-hhmm} ${slug} Q&A live</strong> (on stream until ${end-of-qa}): Join ${bbb-backstage} . START RECORDING. Invite people to join BBB, put their questions in the Etherpad, or ask on IRC. Read questions from there. ${pad-url}</li>
 			 ${open-qa}
 "
 										 (if next-talk
@@ -772,25 +840,30 @@ ${bbb-checklist}</li>")
                                         ", and \\1"
                                         (plist-get talk :speakers))
 							(emacsconf-surround " (" (plist-get talk :pronunciation) ")" "")
-              (pcase (plist-get talk :qa-type)
-                ((or 'nil "") "")
-                ("none" "\nYou can ask questions via Etherpad and IRC.\nWe'll send them to the speaker,\nand we'll post the answers on the talk page afterwards.")
-                ("live"
-								 (if pronoun
-										 (format "\n%s will answer questions via web conference.\nYou can join using the URL from the talk page\nor ask questions through Etherpad or IRC."
-														 pronoun)
-									 "\nYou can ask questions via web conference by joining from the talk page\nor ask questions through Etherpad or IRC."))
-								("pad"
-								 (if pronoun
-										 (format "\n%s will answer questions via Etherpad." pronoun)
-									 "\nYou can ask questions via Etherpad."))
-								("irc"
-								 (if pronoun
-										 (format "\n%s will answer questions via IRC in the #%s channel."
-														 pronoun
-														 (plist-get talk :channel))
-									 (format "\nYou can ask questions via IRC in the #%s channel."
-													 (plist-get talk :channel))))))))))
+              (emacsconf-pad-qa-description talk))))))
+
+(defun emacsconf-pad-qa-description (talk)
+  "Return the verbal description of the Q&A for TALK."
+	(let ((pronoun (plist-get talk :pronouns)))
+		(pcase (plist-get talk :qa-type)
+			((or 'nil "") "")
+			("none" "\nYou can ask questions via Etherpad and IRC.\nWe'll send them to the speaker,\nand we'll post the answers on the talk page afterwards.")
+			("live"
+			 (if pronoun
+					 (format "\n%s will answer questions via web conference.\nYou can join using the URL from the talk page\nor ask questions through Etherpad or IRC."
+									 pronoun)
+				 "\nYou can ask questions via web conference by joining from the talk page\nor ask questions through Etherpad or IRC."))
+			("pad"
+			 (if pronoun
+					 (format "\n%s will answer questions via Etherpad." pronoun)
+				 "\nYou can ask questions via Etherpad."))
+			("irc"
+			 (if pronoun
+					 (format "\n%s will answer questions via IRC in the #%s channel."
+									 pronoun
+									 (plist-get talk :channel))
+				 (format "\nYou can ask questions via IRC in the #%s channel."
+								 (plist-get talk :channel)))))))
 
 ;; Related: emacsconf-talk-hyperlist
 (defun emacsconf-pad-talk-hyperlist (talk &optional do-insert)
@@ -800,6 +873,7 @@ ${bbb-checklist}</li>")
          (modified-talk
           (apply
            #'append
+					 talk
            (list
             :year emacsconf-year
             :track-id track-id
@@ -845,13 +919,15 @@ ${bbb-checklist}</li>")
 												"<li>[? stream didn't auto-play] ${stream}: <em>handle-session ${slug}</em></li>"
 											(concat
                        "<li>Live talk:<ul>"
-                       "<li>[? stream didn't auto-join] ${stream}: mod code ${bbb-mod-code} <a href=\"${bbb-backstage}\">${bbb-backstage}</a></li>"
-                       "<li>[ ] ${host}: mod code ${bbb-mod-code} , join <a href=\"${bbb-backstage}\">${bbb-backstage}</a> and turn over to speaker.</li></ul></li>"))
+                       "<li>[? stream didn't auto-join] ${stream}: <a href=\"${bbb-backstage}\">${bbb-backstage}</a></li>"
+                       "<li>[ ] ${host}: join <a href=\"${bbb-backstage}\">${bbb-backstage}</a> and turn over to speaker.</li></ul></li>"))
                     (pcase (or (plist-get talk :qa-type) "")
                       ((rx "live")
                        (concat
                         "<li>Live Q&A start ${qa-start}, on stream until ${qa-end}<ul>
-<li>[ ] ${host}: Copy the modcode <strong>${bbb-mod-code}</strong> , join the Q&A room at <a href=\"${bbb-backstage}\">${bbb-backstage}</a>, and open the pad at <a href=\"${pad-url}\">${pad-url}</a>; optionally open IRC for ${channel} (<a href=\"${webchat-url}\">${webchat-url}</a>)</li>
+<li>[ ] ${host}: Join the Q&A room at <a href=\"${bbb-backstage}\">${bbb-backstage}</a></li>
+<li>Open the pad at <a href=\"${pad-url}\">${pad-url}</a></li>
+<li>optionally open IRC for ${channel} (<a href=\"${webchat-url}\">${webchat-url}</a>)</li>
 <li> [? speaker missing?] ${host}: Let #emacsconf-org know so that we can text or call the speaker</li>
 <li> [? stream didn't auto-join?] ${stream}: <em>bbb ${slug}</em>
 <ul>
