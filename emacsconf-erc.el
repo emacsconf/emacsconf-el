@@ -579,5 +579,13 @@ This makes it easier to paste into the Etherpad."
 				beg
 				end))))))
 
+(defvar emacsconf-erc-remind-channel "#emacsconf-org" "Channel for reminders.")
+;;;###autoload
+(defun emacsconf-erc-remind (text)
+	"Send TEXT to `emacsconf-stream-remind-channel' at time."
+	(interactive "MText: ")
+	(emacsconf-erc-with-channels (list emacsconf-erc-remind-channel)
+		(erc-send-message text)))
+
 (provide 'emacsconf-erc)
 ;;; emacsconf-erc.el ends here
