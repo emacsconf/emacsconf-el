@@ -833,7 +833,7 @@ ${signature}"
 
 (defvar emacsconf-mail-bcc-email "*Extra e-mail address to Bcc for delivery confirmation.")
 
-(defun emacsconf-mail-format-talk-schedule (o &optional old-schedule)
+(defun emacsconf-mail-format-talk-schedule (o &optional old-schedule is-speaker)
 	"Format the schedule for O for inclusion in mail messages etc."
 	(interactive (list (emacsconf-complete-talk)))
 	(when (stringp o)
@@ -841,17 +841,33 @@ ${signature}"
 					(emacsconf-resolve-talk
 					 (emacsconf-get-slug-from-string o)
 					 (or emacsconf-schedule-draft (emacsconf-get-talk-info)))))
-	(let ((result
-				 (concat
-					(plist-get o :title) "\n"
-					(emacsconf-timezone-strings-combined
-					 (plist-get o :start-time)
-					 (or (plist-get o :timezone) "Etc/UTC")
-					 "%b %-e %a %-I:%M %#p %Z"))))
+	(let* ((tz (or (plist-get o :timezone) "Etc/UTC"))
+				 (result
+					(concat
+					 (plist-get o :title) "\n"
+					 (emacsconf-timezone-strings-combined
+						(plist-get o :start-time)
+						tz
+						"%b %-e %a %-I:%M %#p %Z"))))
     (when old-schedule
       (setq result (format "%s\n(Previous: %s)"
 													 result
 													 old-schedule)))
+		(when (and is-speaker
+							 (member (plist-get o :qa-type) '("none" "email")))
+			(setq result format "%s\nYou don't have to be there, just letting you know. We'll e-mail you the questions afterwards! =)"))
+		(when (and is-speaker (plist-get o :checkin-time))
+			(setq result
+						(format "%s\nPlease plan to check in by %s (or earlier) for go-live time of approximately %s"
+										result
+										(emacsconf-timezone-strings-combined
+										 (plist-get o :checkin-time)
+										 tz
+										 "%-I:%M %#p %Z")
+										(emacsconf-timezone-strings-combined
+										 (plist-get o :live-time)
+										 tz
+										 "%-I:%M %#p %Z"))))
 		(when (called-interactively-p 'any)
 			(insert result))
 		result))
@@ -1798,8 +1814,9 @@ It also helps to have a voice channel so that we can quickly coordinate.
 We've used Mumble in the past, and it might be handy again this year. If
 you'd like to use it too, you can download a desktop or mobile client
 from https://www.mumble.info/downloads/ .  Please set it up to connect
-to ${mumble-server}, register your account, and let me know your
-username so that I can add you to the access control lists.
+to ${mumble-server}, register your account by right-clicking on your
+username and choosing \"Register\", and let me know your username so
+that I can add you to the access control lists.
 
 Please feel free to reach out if you have any questions.  Thank you so
 much for contributing to ${conf-name} ${year}!
@@ -1855,7 +1872,11 @@ ${signature}
 
 (defun emacsconf-mail-interim-schedule-update (group &optional log-note)
 	"E-mail a quick update about the schedule."
-	(interactive (list (emacsconf-complete-talk-info)))
+	(interactive (list
+								(let* ((emacsconf-publishing-phase 'conference)
+											 (talk (emacsconf-complete-talk-info)))
+									(list (plist-get talk :email)
+												talk))))
 	(let ((summary
 				 (mapconcat
 					#'emacsconf-schedule-format-difference
@@ -1877,11 +1898,11 @@ ${signature}
 			:body
 			"Hello, ${speakers-short}!
 
-We tweaked the schedule a bit. Your new schedule is:
+I tweaked the schedule a lot to try to squeeze in as much as possible. (Why yes, it's a very Emacs-y approach to conferences... Sorry for the disruption!) If it's okay with you, your new schedule is:
 
 ${schedule}
 
-Let us know if you need to reschedule!
+We're hoping to gradually firm this schedule up, so please let us know if you need to reschedule!
 
 ${signature}")
 		 (or (plist-get group :email)
@@ -1911,7 +1932,9 @@ ${signature}")
 											 (format-time-string
 												" %Z"
 												(plist-get talk :start-time)
-												emacsconf-timezone))))
+												emacsconf-timezone))
+											t
+											))
 										2))
 								 (if (plist-get group :slug)
 										 (list group)
@@ -2408,6 +2431,41 @@ ${signature}
 			(emacsconf-mail-template-mailing-address group))
 		(message "Drafted %d messages" (length groups))))
 
+(defun emacsconf-mail-template-bbb-admin (volunteer)
+	(interactive (list (emacsconf-complete-volunteer)))
+	(emacsconf-mail-prepare
+	 (list
+		:subject "${conf-name} ${year}: bbb.emacsverse.org admin account"
+		:reply-to "${user-email}, ${email}"
+		:mail-followup-to "${user-email}, ${email}"
+		:body
+		"Hi, ${name-short}!
+
+${email-notes}https://bbb.emacsverse.org
+E-mail: ${email}
+Password: ZZZ
+
+I made you an administrator account so that you can use the top right
+drop down - Administrator panel to look at the server rooms. That should
+make it easier to see which rooms have people in it, and you can join
+the rooms from the list as well.
+
+Thank you so much for helping with ${conf-name} ${year}!
+
+${signature}
+")
+	 (assoc-default "EMAIL" volunteer)
+	 (list
+		:email-notes
+		(or (assoc-default "EMAIL_NOTES" volunteer #'string=) "")
+		:name-short (assoc-default "NAME_SHORT" volunteer)
+		:conf-name emacsconf-name
+		:year emacsconf-year
+		:email (assoc-default "EMAIL" volunteer)
+		:base-url emacsconf-base-url
+		:signature user-full-name
+		:user-email user-mail-address)))
+
 (defun emacsconf-mail-template-ask-volunteer-for-mailing-address (volunteer)
 	(interactive (list (emacsconf-complete-volunteer)))
 	(emacsconf-mail-prepare
@@ -2461,6 +2519,7 @@ ${signature}
 		:signature user-full-name
 		:user-email user-mail-address
 		:sticker-mailer emacsconf-sticker-mailer)))
+
 
 (defun emacsconf-mail-template-mail-youtube-comments (group)
 	"Send more YouTube comments."
