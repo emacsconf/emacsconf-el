@@ -579,6 +579,7 @@ This makes it easier to paste into the Etherpad."
 				beg
 				end))))))
 
+(defvar emacsconf-erc-checkin-channel "#emacsconf-org" "Channel for checking in")
 (defvar emacsconf-erc-remind-channel "#emacsconf-org" "Channel for reminders.")
 ;;;###autoload
 (defun emacsconf-erc-remind (text)
