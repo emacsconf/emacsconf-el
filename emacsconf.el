@@ -897,6 +897,11 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 									 (* 60 (string-to-number (or (plist-get o :video-time) "0")))
 									 (* 60 (string-to-number (or (plist-get o :intro-time) "0")))
 									 )))
+			(plist-put
+					 o :confirm-checkin-time
+					 (seconds-to-time (time-subtract
+														 (plist-get o :live-time)
+														 (seconds-to-time (* emacsconf-stream-before-live-confirm-checkin 60)))))
 			(unless (string-match "none\\|after" (or (plist-get o :q-and-a) "none"))
 				(plist-put o :qa-time
 									 (plist-get o :live-time)))
