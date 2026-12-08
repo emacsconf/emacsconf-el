@@ -1160,26 +1160,33 @@ ffplay URL
   "Format the reminder for EVENT."
   (pcase (plist-get event :type)
 		('checkin
-		 (format "%s %s reminder: %s should have checked in (%s, go live %s) %s"
+		 (format "%s %s reminder: %s probably checking in soon (%s, go live %s)"
 						 (plist-get event :track)
 						 (plist-get event :slug)
 						 (plist-get event :speakers)
 						 (plist-get event :qa-type)
 						 (format-time-string
 							"%-I:%M %p UTC%z"
-							(plist-get event :live-time))
-						 (plist-get event :qa-backstage-url)))
+							(plist-get event :live-time))))
+		('confirm-checkin
+		 (format "%s %s reminder: %s should have checked in (%s, go live %s)"
+						 (plist-get event :track)
+						 (plist-get event :slug)
+						 (plist-get event :speakers)
+						 (plist-get event :qa-type)
+						 (format-time-string
+							"%-I:%M %p UTC%z"
+							(plist-get event :live-time))))
 		('before-live
-		 (format "%s %s reminder: %d minute(s) before go-live (%s) %s"
+		 (format "%s %s reminder: %d minute(s) before go-live (%s)"
 						 (plist-get event :track)
 						 (plist-get event :slug)
 						 (plist-get event :minutes)
 						 (format-time-string
 							"%-I:%M %p UTC%z"
-							(plist-get event :live-time))
-						 (plist-get event :qa-backstage-url)))
+							(plist-get event :live-time))))
 		('before-next
-		 (format "%s %s reminder: %d minute(s) before moving off-stream (next talk %s: %s) %s"
+		 (format "%s %s reminder: %d minute(s) before moving off-stream (next talk %s: %s)"
 						 (plist-get event :track)
 						 (plist-get event :slug)
 						 (plist-get event :minutes)
@@ -1187,22 +1194,24 @@ ffplay URL
 						 (format-time-string
 							"%-I:%M %p UTC%z"
 							(plist-get (plist-get event :next-talk-info) :start-time))
-						 (plist-get (plist-get event :next-talk-info) :title)
-						 (plist-get event :qa-backstage-url)))))
+						 (plist-get (plist-get event :next-talk-info) :title)))))
 
 
 (autoload 'emacsconf-erc-remind "emacsconf-erc")
 (defun emacsconf-stream-remind (event)
   "Send reminders for EVENT to IRC and potentially BBB.
 For the before-live event, change the presentation."
+	(prin1 event)
 	(when-let* ((meeting-id (and (eq (plist-get event :type) 'before-live)
 															 (emacsconf-bbb-meeting-id-for-talk (plist-get event :slug)))))
 		(emacsconf-bbb-upload-go-live-presentation (plist-get event :slug)))
 	(when (plist-get event :text)
 		;; only
 		(when (member (plist-get event :type)
-									'(checkin before-life))
-			(emacsconf-erc-remind (plist-get event :text)))
+									'(checkin before-live))
+			(emacsconf-erc-remind (format "%s %s"
+																		(plist-get event :text)
+																		(plist-get event :qa-backstage-url))))
 		(when-let* ((meeting-id (emacsconf-bbb-meeting-id-for-talk (plist-get event :slug))))
 			(emacsconf-bbb-send-message
 			 meeting-id
@@ -1644,7 +1653,7 @@ MINUTES can be a number or a list."
 
 (defvar emacsconf-stream-before-live-heads-up 5 "Number of minutes before go-live for speaker/host heads-up.
 If this is a list of numbers, handle those minutes. Add the number of minutes to the event as :minutes.")
-
+(defvar emacsconf-stream-before-live-confirm-checkin 20 "Number of minutes before go-live to confirm that the speaker has checked in. Should be less than `emacsconf-checkin-minutes'.")
 (defvar emacsconf-stream-before-next-talk-heads-up
 	'(5 2)
 	"List of number of minutes before next talk for speaker/host heads-up.")
@@ -1653,7 +1662,7 @@ If this is a list of numbers, handle those minutes. Add the number of minutes to
 (defun emacsconf-stream-events (&optional backstage prepare-for-json info)
 	"Generate a list of alists of events that need action, both human and automated.
 
-- 30 minutes before go-live: see if someone needs to be followed up with if they haven't checked in yet
+- 20 minutes before go-live: see if someone needs to be followed up with if they haven't checked in yet
 - 5 minutes before go-live: drop into the BBB to give the speaker a heads up; change the slide
 - 5 minutes before next talk:
 Host reminds the speakers so that they can wrap up any important points that they want to get on stream.
@@ -1663,17 +1672,22 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 	(let* (events
 				 (emacsconf-publishing-phase 'conference)
 				 (talks
-					(emacsconf-include-next-talks
-					 (emacsconf-publish-prepare-for-display
-						(or info
-								(emacsconf-get-talk-info)))
-					 1)))
+					(copy-sequence
+					 (if (seq-find (lambda (o) (plist-get o :next-talks)) info)
+							 talks
+						 (emacsconf-include-next-talks
+							(emacsconf-publish-prepare-for-display
+							 (or info
+									 (emacsconf-get-talk-info)))
+							1)))))
 		(mapc
 		 (lambda (talk)
 			 (let* ((talk-info
 							 (append
 								(emacsconf-filter-plist-by-field
-								 talk '(:slug :bbb-room :qa-type :track :bbb-meeting-id :channel :check-in :pad-url :title :speakers :pronouns :speakers-short :pronunciation :live-time :checkin-time :qa-backstage-url :start-time :video-time))
+								 talk '(:slug :bbb-room :qa-type :track :bbb-meeting-id :channel :check-in
+															:confirm-checkin-time
+															:pad-url :title :speakers :pronouns :speakers-short :pronunciation :live-time :checkin-time :qa-backstage-url :start-time :video-time))
 								(when backstage
 									(emacsconf-filter-plist-by-field
 									 talk '(:bbb-room-with-code :bbb-mod-code)))))
@@ -1682,12 +1696,17 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 								 (emacsconf-filter-plist-by-field
 									(car (plist-get talk :next-talks))
 									'(:title :start-time :qa-type)))))
-				 (when (plist-get talk :checkin-time)
+				 (when (plist-get talk :confirm-checkin-time)
 					 ;; Check-in information
 					 (push
 						(append
 						 (list :type 'checkin :time (plist-get talk :checkin-time))
-						 talk-info)
+						 (copy-sequence talk-info))
+						events)
+					 (push
+						(append
+						 (list :type 'confirm-checkin :time (plist-get talk :confirm-checkin-time))
+						 (copy-sequence talk-info))
 						events))
 				 (when (plist-get talk :live-time)
 					 ;; Getting ready
@@ -1697,7 +1716,7 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 										 (plist-get talk :live-time)
 										 (append
 											(list :type 'before-live)
-											talk-info)))
+											(copy-sequence talk-info))))
 						 (push event events))
 					 ;; Going live
 					 ;; (push
@@ -1713,31 +1732,36 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 											 emacsconf-stream-before-next-talk-heads-up
 											 (plist-get next-talk :start-time)
 											 (append
-												talk-info
 												(list :type 'before-next
 															:next-talk-info
-															next-talk))))
+															next-talk)
+												(copy-sequence talk-info))))
 							 (push event events))))))
 		 talks)
+		(setq events
+					(mapcar
+					 (lambda (o)
+						 (setq o
+									 (plist-put o :text (emacsconf-stream-format-event-reminder o)))
+						 (dolist (pair '((:time . :time-iso)
+														 (:live-time . :live-time-iso)
+														 (:checkin-time . :checkin-time-iso)
+														 (:start-time . :start-time-iso)
+														 (:confirm-checkin-time . :confirm-checkin-time-iso)))
+							 (when (plist-get o (car pair))
+								 (setq o
+											 (plist-put
+												o
+												(cdr pair)
+												(format-time-string "%FT%T%z" (plist-get o (car pair)) t)))
+								 (when prepare-for-json
+									 (setq o (cl-remf o (car pair))))))
+						 o)
+					 events))
 		(sort
-		 (mapcar
-			(lambda (o)
-				(plist-put o :text (emacsconf-stream-format-event-reminder o))
-				(dolist (field '(:time :live-time :checkin-time :start-time))
-					(when (plist-get o field)
-						(plist-put
-						 o
-						 (intern (concat (symbol-name field) "-iso"))
-						 (format-time-string "%FT%T%z" (plist-get o field) t))
-						(when prepare-for-json
-							(cl-remf o field))))
-
-				o)
-			events)
+		 (copy-sequence events)
 		 :key (lambda (o) (plist-get o :time-iso))
 		 :lessp 'string<)))
-
-
 
 (provide 'emacsconf-stream)
 ;;; emacsconf-stream.el ends here
