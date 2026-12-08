@@ -1129,7 +1129,9 @@ Strategies:
 			(let ((meetings (emacsconf-bbb-meetings)))
 				(alist-get 'internal-meeting-id
 									 (seq-find (lambda (o)
-															 (string-match (alist-get 'room-id o) (plist-get talk :bbb-room)))
+															 (and (plist-get talk :bbb-room)
+																		(string-match (alist-get 'room-id o)
+																									(plist-get talk :bbb-room))))
 														 meetings)))))
 
 ;; TODO: add timers
