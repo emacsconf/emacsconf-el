@@ -172,15 +172,20 @@ to our stream.field'."
   (let* ((now (or now (current-time)))
 				 (emacsconf-stream-before-live-heads-up 1)
 				 (emacsconf-stream-before-next-talk-heads-up '(2 1))
-				 (emacsconf-checkin-minutes 1)
+				 (emacsconf-checkin-minutes 4)
+				 (emacsconf-stream-before-live-confirm-checkin 2)
+				 (live1 (time-add now (seconds-to-time (* (+ emacsconf-checkin-minutes 2) 60))))
+				 (checkin1 (seconds-to-time (- (time-to-seconds live1) (* emacsconf-checkin-minutes 60))))
+				 (confirm1 (seconds-to-time (- (time-to-seconds live1) (* emacsconf-stream-before-live-confirm-checkin 60))))
 				 (info
 					(list
 					 (list
-						:checkin-time (time-add now (seconds-to-time 60))
-						:live-time (time-add now (seconds-to-time 180))
-						:start-time (time-add now (seconds-to-time 180))
+						:checkin-time checkin1
+						:confirm-checkin-time confirm1
+						:live-time live1
+						:start-time live1
 						:status "TO_STREAM"
-						:slug "test"
+						:slug "sat-hallway"
 						:bbb-room-id "https://bbb.emacsverse.org/rooms/emacsconf"
 						:speakers "Speakers"
 						:qa-type "live"
@@ -195,10 +200,12 @@ to our stream.field'."
 						:qa-type "live"
 						:bbb-room-id "https://bbb.emacsverse.org/rooms/sacha"
 						:checkin-time (time-add now (seconds-to-time 420))
+						:confirm-checkin-time (time-add now (seconds-to-time 480))
 						:live-time (time-add now (seconds-to-time 820))
 						:start-time (time-add now (seconds-to-time 820))
 						:qa-backstage-url "https://example.com/2"
-						:slug "test2"))))
+						:slug "communty")
+					 )))
 		(emacsconf-stream-events nil nil info)))
 
 (ert-deftest emacsconf-stream-events ()
@@ -217,8 +224,10 @@ to our stream.field'."
 														)
 													events)))
 		(should (equal summary
-									 '((60.0 checkin nil "test") (120.0 before-live 1 "test")
-										 (420.0 checkin nil "test2") (700.0 before-next 2 "test")
+									 '((60.0 checkin nil "test")
+										 (120.0 before-live 1 "test")
+										 (420.0 checkin nil "test2")
+										 (700.0 before-next 2 "test")
 										 (760.0 before-live 1 "test2") (760.0 before-next 1 "test"))))
 		events))
 
