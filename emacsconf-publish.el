@@ -1481,7 +1481,42 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 (defun emacsconf-publish-all-schedules ()
   "Update all schedule-related files."
   (interactive)
+	(message "Updating backstage index...")
+	(emacsconf-publish-backstage-index)
 	(emacsconf-schedule-update-from-info)
+	(memoize 'emacsconf-get-talk-info "5 seconds")
+	(unwind-protect
+			(progn
+				(message "Republishing organizer notebook...")
+				(with-current-buffer
+						(find-file-noselect (expand-file-name
+																 "index.org"
+																 (expand-file-name
+																	"organizers-notebook"
+																	(expand-file-name
+																	 emacsconf-year
+																	 emacsconf-directory))))
+					(org-md-export-to-markdown))
+				(message "Updating watch pages...")
+				(emacsconf-publish-watch-pages)
+				(message "Updating json...")
+				(emacsconf-publish-talks-json-to-files)
+				(message "Updating info pages...")
+				(emacsconf-publish-info-pages)
+				(message "Updating ical...")
+				(emacsconf-ical-generate-all)
+				(message "Updating schedule org...")
+				(emacsconf-publish-schedule-org-files)
+				(message "Updating checkin PDFs...")
+				(emacsconf-stream-generate-all-checkin-pdfs)
+				(message "Updating in-between pages...")
+				(emacsconf-stream-generate-in-between-pages)
+				(memoize-restore 'emacsconf-get-talk-info))))
+
+;;;###autoload
+(defun emacsconf-publish-all-schedules-async ()
+  "Update all schedule-related files asynchronously (we hope)."
+  (interactive)
 	(async-start
 	 `(lambda ()
 			,(async-inject-variables "\\`emacsconf\\|load-path")
@@ -1493,34 +1528,7 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 			(require 'memoize)
 			(require 'subed-vtt)
 			(require 'subed-record)
-			(message "Updating backstage index...")
-			(emacsconf-publish-backstage-index)
-			(memoize 'emacsconf-get-talk-info "5 seconds")
-			(message "Republishing organizer notebook...")
-			(with-current-buffer
-					(find-file-noselect (expand-file-name
-															 "index.org"
-															 (expand-file-name
-																"organizers-notebook"
-																(expand-file-name
-																 emacsconf-year
-																 emacsconf-directory))))
-				(org-md-export-to-markdown))
-			(message "Updating watch pages...")
-			(emacsconf-publish-watch-pages)
-			(message "Updating json...")
-			(emacsconf-publish-talks-json-to-files)
-			(message "Updating info pages...")
-			(emacsconf-publish-info-pages)
-			(message "Updating ical...")
-			(emacsconf-ical-generate-all)
-			(message "Updating schedule org...")
-			(emacsconf-publish-schedule-org-files)
-			(message "Updating checkin PDFs...")
-			(emacsconf-stream-generate-all-checkin-pdfs)
-			(message "Updating in-between pages...")
-			(emacsconf-stream-generate-in-between-pages)
-			(memoize-restore 'emacsconf-get-talk-info))
+			(emacsconf-publish-all-schedules))
 	 (lambda (&rest result)
 		 (message "Remember to also recompile intros if needed. %s" result))))
 
