@@ -1481,6 +1481,7 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 (defun emacsconf-publish-all-schedules ()
   "Update all schedule-related files."
   (interactive)
+	(emacsconf-schedule-update-from-info)
 	(async-start
 	 `(lambda ()
 			,(async-inject-variables "\\`emacsconf\\|load-path")
