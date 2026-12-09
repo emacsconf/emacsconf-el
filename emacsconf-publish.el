@@ -190,28 +190,31 @@
             :resources (or (plist-get video :resources) "")
 						:timing
 						(if (plist-get talk :backstage)
-                 ;; include schedule
-                 (format "%s Check-in (%s)<br />%s Talk starts<br />%s Go-live <a href=\"%s\">Q&A: %s</a>%s<br />%s<br />"
-												 (emacsconf-publish-markup-time  (plist-get talk :checkin-time) "%-I:%M %#p UTC%z")
-												 (emacsconf-publish-markup-time (plist-get talk :checkin-time) "%Y-%m-%d")
-												 (emacsconf-publish-markup-time (plist-get talk :start-time) "%-I:%M %#p")
-												 (emacsconf-publish-markup-time (plist-get talk :live-time) "%-I:%M %#p")
-												 (plist-get talk :qa-backstage-url)
-												 (plist-get talk :qa-type)
-												 (if (equal (plist-get talk :qa-type) "live")
-														 (format " | <a href=\"%s\">pad</a>"
-																		 (plist-get talk :pad-url))
-													 "")
-												 (if (car (plist-get talk :next-talks))
-														 (format "%s Next talk start: %s %s"
-																		 (emacsconf-publish-markup-time
-																			(plist-get (car (plist-get talk :next-talks)) :start-time)
-																			"%-I:%M %#p")
-																		 (plist-get (car (plist-get talk :next-talks)) :slug)
-																		 (plist-get (car (plist-get talk :next-talks)) :title)
-																		 )
-													 ""))
-               "")
+                ;; include schedule
+                (format "%s Check-in (%s)<br />%s Talk starts<br />%s Go-live <a href=\"%s\">Q&A: %s</a>%s<br />%s<br />"
+												(emacsconf-publish-markup-time  (plist-get talk :checkin-time) "%-I:%M %#p UTC%z")
+												(emacsconf-publish-markup-time (plist-get talk :checkin-time) "%Y-%m-%d")
+												(emacsconf-publish-markup-time (plist-get talk :start-time) "%-I:%M %#p")
+												(emacsconf-publish-markup-time (plist-get talk :live-time) "%-I:%M %#p")
+												(plist-get talk :qa-backstage-url)
+												(plist-get talk :qa-type)
+												(if (equal (plist-get talk :qa-type) "live")
+														(format " | <a href=\"%s\">pad</a>"
+																		(plist-get talk :pad-url))
+													"")
+												(emacsconf-surround " | <span class=\"sched-transcript-pad\"><a href=\""
+                                            (plist-get talk :transcript-pad-url) "\">transcript (experimental)</a></span> " "")
+												(if (car (plist-get talk :next-talks))
+														(format "%s Next talk start: %s %s"
+																		(emacsconf-publish-markup-time
+																		 (plist-get (car (plist-get talk :next-talks)) :start-time)
+																		 "%-I:%M %#p")
+																		(plist-get (car (plist-get talk :next-talks)) :slug)
+																		(plist-get (car (plist-get talk :next-talks)) :title)
+																		)
+													""))
+              "")
+						:extra (or (plist-get talk :extra) "")
             :speaker-info (or (plist-get talk :speakers-with-pronouns) ""))
 					 talk))
     (emacsconf-replace-plist-in-string
@@ -268,6 +271,13 @@
          (emacsconf-surround "- Etherpad: " (plist-get talk :pad-url) "\n" "")
          (emacsconf-surround "  - Text version (no JS): " (plist-get talk :pad-url) "/export/txt\n" "")
          (emacsconf-surround "  - HTML version (no JS): " (plist-get talk :pad-url) "/export/html\n" "")
+				 (if (plist-get talk :transcript-pad-url)
+						 (concat
+							(emacsconf-surround "- Transcript Etherpad (experimental): " (plist-get talk :transcript-pad-url) "\n" "")
+							(emacsconf-surround "  - Text version (no JS): " (plist-get talk :transcript-pad-url) "/export/txt\n" "")
+							(emacsconf-surround "  - HTML version (no JS): " (plist-get talk :transcript-pad-url) "/export/html\n" "")
+							)
+						 "")
          (emacsconf-surround "- Chat: "
 													   (org-link-make-string
 														  (plist-get talk :webchat-url)
@@ -498,6 +508,10 @@
 							(_ ""))
 						(format "Etherpad: %s\n"
 										(plist-get talk :pad-url))
+						(if (plist-get talk :transcript-pad-url)
+								(format "Transcript pad URL (experimental): %s\n"
+												(plist-get talk :transcript-pad-url))
+							"")
 						(format "Talk page: %s\n"
 										(plist-get talk :absolute-url))))
 					(format-time-string "%Y%m%dT%H%M%S" (plist-get talk :start-time))
@@ -570,6 +584,10 @@
 																 (unless (eq emacsconf-publishing-phase 'resources)
 																	 (plist-get talk :pad-url))
 																 "\">Open Etherpad</a></li>" "")
+						 (emacsconf-surround "<li><a href=\""
+																 (unless (eq emacsconf-publishing-phase 'resources)
+																	 (plist-get talk :transcript-pad-url))
+																 "\">Open transcript Etherpad (experimental)</a></li>" "")
 						 (emacsconf-surround "<li><a href=\""
 																 (and (plist-get talk :backstage)
 																			(plist-get talk :bbb-backstage))
@@ -788,7 +806,10 @@ ${categories}
 	"Format schedule information for O."
   (let ((friendly (concat "/" emacsconf-year "/talks/" (plist-get o :slug) ))
         (timestamp (org-timestamp-from-string (plist-get o :scheduled)))
-				(talk-p (emacsconf-publish-talk-p o)))
+				(talk-p (emacsconf-publish-talk-p o))
+				(qa-url (and (member emacsconf-publishing-phase '(schedule conference))
+															(plist-get o :qa-url)))
+				)
     (emacsconf-replace-plist-in-string
      (append o
              (list
@@ -797,14 +818,17 @@ ${categories}
 								(concat (or (plist-get o :video-time)
 														(plist-get o :time))
 												"-min talk			; Q&A: "
-												(pcase (plist-get o :qa-type)
-													("none" "ask questions via Etherpad/IRC; we'll e-mail the speaker and post answers on this wiki page after the conference")
-													("live" "BigBlueButton conference room")
-													("pad" "Etherpad")
-													("irc" "IRC")
-													(_ (plist-get o :qa-type)))
-												(emacsconf-surround " <" (and (member emacsconf-publishing-phase '(schedule conference))
-																											(plist-get o :qa-url)) ">" "")
+												(emacsconf-surround
+												 (if qa-url "[" "")
+												 (pcase (plist-get o :qa-type)
+													 ("none" "ask questions via Etherpad/IRC; we'll e-mail the speaker and post answers on this wiki page after the conference")
+													 ("live" "BigBlueButton conference room")
+													 ("pad" "Etherpad")
+													 ("irc" "IRC")
+													 (_ (plist-get o :qa-type)))
+												 (if qa-url "]" "")
+												 "")
+												(emacsconf-surround "(" qa-url ")" "")
 												;; (if (string= (plist-get o :qa-type) "pad")
 												;; 		""
 												;; 	(format " Etherpad: <%s>"
@@ -820,11 +844,17 @@ ${categories}
 							:pad-info
 							(if (and talk-p emacsconf-publish-include-pads (not (and (member emacsconf-publishing-phase '(schedule conference))
 																																			 (string= (plist-get o :qa-type) "etherpad"))))
-									(format "Etherpad: <https://pad.emacsconf.org/%s-%s>  \n" emacsconf-year (plist-get o :slug))
+									(format "[Etherpad for notes and questions](%s)  \n" (plist-get o :pad-url))
+								"")
+							:transcript-pad-info
+							(if (and talk-p emacsconf-publish-include-pads
+											 (member emacsconf-publishing-phase '(schedule conference))
+											 (plist-get o :transcript-pad-url))
+									(format "[Transcript Etherpad (experimental)](%s)  \n" (plist-get o :transcript-pad-url))
 								"")
 							:irc-info
 							(if (member emacsconf-publishing-phase '(schedule conference))
-									(format "Discuss on IRC: [#%s](%s)  \n" (plist-get o :channel)
+									(format "[Discuss on IRC: #%s](%s)  \n" (plist-get o :channel)
 													(plist-get o :webchat-url))
 								"")
 							:status-info
@@ -857,7 +887,7 @@ ${categories}
                      (plist-get (emacsconf-get-track (plist-get o :track)) :id)))
                 "")))
      "[[!toc  ]]
-Format: ${format}  \n${pad-info}${irc-info}${status-info}${schedule-info}\n
+Format: ${format}  \n${pad-info}${transcript-pad-info}${irc-info}${status-info}${schedule-info}\n
 ${alternate-apac-info}\n")))
 
 (defun emacsconf-publish-format-email-questions-and-comments (talk)
@@ -1603,6 +1633,8 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 														:pad (and emacsconf-publish-include-pads
 																			(not (string= "pad" (plist-get o :qa-type)))
 																			(plist-get o :pad-url))
+														:transcript-pad (and emacsconf-publish-include-pads
+																						 (plist-get o :transcript-pad-url))
 														:startutc (format-time-string "%FT%T%z" (plist-get o :start-time) t)
 														:endutc (format-time-string "%FT%T%z" (plist-get o :end-time) t)
 														:start (format-time-string "%-l:%M" (plist-get o :start-time) emacsconf-timezone)
@@ -2089,6 +2121,10 @@ answers without needing to listen to everything again. You can see <a href=\"htt
 																									(plist-get o :pad-url)))
 																							"\">Open Etherpad</a></li>" "")
 													(emacsconf-surround "<li><a href=\""
+																							(unless (eq emacsconf-publishing-phase 'resources)
+																								(plist-get o :transcript-pad-url))
+																							"\">Open transcript Etherpad (experimental)</a></li>" "")
+													(emacsconf-surround "<li><a href=\""
 																							(and (member emacsconf-publishing-phase '(schedule conference))
 																									 (plist-get o :qa-url))
 																							"\">Open public Q&A</a></li>" "")
@@ -2557,7 +2593,7 @@ ${include}
                                  emacsconf-cache-dir))
              '("main" "captioned" "normalized" "reencoded" "compressed" "original")))
    (car
-		(seq-remove (lambda (o) (string-match "--intro"  o))
+		(seq-remove (lambda (o) (string-match "--intro\\|--backstage"  o))
 								(directory-files emacsconf-cache-dir
 																 nil
 																 (concat (regexp-quote file-prefix)
@@ -2797,28 +2833,31 @@ This video is available under the terms of the Creative Commons Attribution-Shar
 (defvar emacsconf-publish-watch-directory "/ssh:orga@front0.emacsconf.org:/var/www/live.emacsconf.org/")
 
 (defun emacsconf-publish-format-watch-index (info)
-  (concat
-   "<!-- Automatically generated by emacsconf-publish-watch-pages -->\n
+	"Display watch info for INFO."
+	(let ((tracks (seq-filter (lambda (o) (plist-get o :stream))
+														emacsconf-tracks)))
+		(concat
+		 "<!-- Automatically generated by emacsconf-publish-watch-pages -->\n
 <h2>Tracks</h2>
 We recommend using a streaming player like mpv to watch the livestreams. Example: <pre>
 "
-	 (mapconcat (lambda (track)
-								(concat "mpv " (plist-get track :stream) "\n"))
-							emacsconf-tracks
-							"")
-   "</pre><table width=\"100%\"><tr><th>Watch page</th><th>Watch page (low-res)</th><th>IRC channel (libera.chat)</th><th>URL for streaming player (ex: mpv, vlc, ffplay)</th><th>Low res</th></tr>\n"
-   (mapconcat (lambda (track)
-                (emacsconf-replace-plist-in-string
-                 (append (list :year emacsconf-year
-															 :watch-base emacsconf-live-base-url
-															 ) track)
-                 "<tr><td><div class=\"sched-track ${name}\"><a href=\"${watch-base}${year}/watch/${id}/\">${name}</a></div></td><td><a href=\"${watch-base}${year}/watch/${id}-480p/\">${name} (low-res)</a></td><td><a href=\"${webchat-url}\">${channel}</a></td><td><a href=\"${stream}\">${stream}</a></td><td><a href=\"${480p}\">${id}-480p.webm</a></tr>"))
-              emacsconf-tracks
-              "\n")
-   "</table>\n\n"
-   (with-temp-buffer
-     (svg-print (emacsconf-schedule-svg 800 300 info))
-     (buffer-string))))
+		 (mapconcat (lambda (track)
+									(concat "mpv " (plist-get track :stream) "\n"))
+								tracks
+								"")
+		 "</pre><table width=\"100%\"><tr><th>Watch page</th><th>Watch page (low-res)</th><th>IRC channel (libera.chat)</th><th>URL for streaming player (ex: mpv, vlc, ffplay)</th><th>Low res</th></tr>\n"
+		 (mapconcat (lambda (track)
+									(emacsconf-replace-plist-in-string
+									 (append (list :year emacsconf-year
+																 :watch-base emacsconf-live-base-url
+																 ) track)
+									 "<tr><td><div class=\"sched-track ${name}\"><a href=\"${watch-base}${year}/watch/${id}/\">${name}</a></div></td><td><a href=\"${watch-base}${year}/watch/${id}-480p/\">${name} (low-res)</a></td><td><a href=\"${webchat-url}\">${channel}</a></td><td><a href=\"${stream}\">${stream}</a></td><td><a href=\"${480p}\">${id}-480p.webm</a></tr>"))
+								tracks
+								"\n")
+		 "</table>\n\n"
+		 (with-temp-buffer
+			 (svg-print (emacsconf-schedule-svg 800 300 info))
+			 (buffer-string)))))
 
 (defun emacsconf-publish-schedule-line (talk)
   (setq talk (append talk (list
@@ -2835,13 +2874,18 @@ We recommend using a streaming player like mpv to watch the livestreams. Example
                  :q-info  (emacsconf-surround " <span class=\"sched-q-and-a\">Q&amp;A: " (plist-get talk :qa-link) "</span>; " "")
                  :pad-info (emacsconf-surround " <span class=\"sched-pad\"> <a href=\""
                                                (plist-get talk :pad-url) "\">Etherpad</a></span>; " "")
+                 :transcript-pad-info (emacsconf-surround " <span class=\"sched-transcript-pad\"> <a href=\""
+																													(plist-get talk :transcript-pad-url) "\">Transcript pad (experimental)</a></span>; " "")
                  :slug-info (emacsconf-surround " <span class=\"sched-slug\">id:" (plist-get talk :slug) "</span>" "")
                  :speaker-info (emacsconf-surround " <div class=\"sched-speakers\">" (plist-get talk :speakers-with-pronouns) "</div>" "")
+								 :sched-note-info
+								 (emacsconf-surround " <div class=\"sched-note\">" (plist-get talk :sched-note) "</div>" "")
                  :resources-info (emacsconf-surround "<ul class=\"resources\">" (plist-get talk :resources) "</ul>" "")))
    "<div data-start=\"${startutc}\" data-end=\"${endutc}\" class=\"sched-entry track-${track}\">
-<div class=\"sched-meta\"><span class=\"sched-time\">${start-info}${end-info}</span>${track-info}${pad-info}${q-info}${slug-info}</div>
+<div class=\"sched-meta\"><span class=\"sched-time\">${start-info}${end-info}</span>${track-info}${pad-info}${transcript-pad-info}${q-info}${slug-info}</div>
 <div class=\"sched-title\"><a href=\"${base-url}${url}\">${title}</a></div>
 ${speaker-info}
+${sched-note-info}
 ${resources-info}
 </div>
 "))
@@ -2849,10 +2893,17 @@ ${resources-info}
 (defun emacsconf-publish-schedule-short (info)
   (mapconcat (lambda (o)
                (emacsconf-replace-plist-in-string
-                (append o (list
-													 :qa-link-include (emacsconf-surround ", " (plist-get o :qa-link) "" "")
-													 :base-url emacsconf-base-url))
-                "<span><a href=\"${base-url}${url}\">${slug}</a> (<a class=\"pad-link\" href=\"${pad-url}\">pad</a>${qa-link-include})</span>"))
+                (append
+								 o
+								 (list
+									:qa-link-include (emacsconf-surround ", " (plist-get o :qa-link) "" "")
+									:transcript-pad-info
+									(emacsconf-surround
+									 ", <span class=\"sched-transcript-pad\"><a href=\""
+									 (plist-get o :transcript-pad-url) "\">transcript</a></span>" "")
+									:base-url
+									emacsconf-base-url))
+                "<span><a href=\"${base-url}${url}\">${slug}</a> (<a class=\"pad-link\" href=\"${pad-url}\">pad</a>${transcript-pad-info}${qa-link-include})</span>"))
              info " - "))
 
 (defun emacsconf-publish-page-nav (nav &optional current sep)
@@ -2954,11 +3005,10 @@ If you don't have a streaming media player, you might be able to watch using the
           (mapcar (lambda (track)
                     (append (list
                              :year emacsconf-year
-                             :stream (concat emacsconf-stream-base (plist-get track :id) ".webm")
                              :stream-hires (concat emacsconf-stream-base (plist-get track :id) ".webm")
                              :480p (concat emacsconf-stream-base (plist-get track :id) "-480p.webm"))
                             track))
-                  emacsconf-tracks))
+                  (seq-filter (lambda (o) (plist-get o :stream)) emacsconf-tracks)))
          (reload-js "
 <script>
  // @license magnet:?xt=urn:btih:90dc5c0be029de84e523b9b3922520e79e0e6f08&dn=cc0.txt txt CC0-1.0
@@ -3006,13 +3056,13 @@ if (video) {
 					 :year emacsconf-year
 					 :watch-index (emacsconf-publish-format-watch-index info)
 					 )
-					"<html><head><title>Watch ${conf-name} ${year}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>
+					"<html><head><meta charset=\"utf-8\" /><title>Watch ${conf-name} ${year}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>
 <h1>${conf-name} ${year}</h1>
 ${watch-index}
 <p>
-Times are in Eastern Standard Time (America/Toronto, GMT-5) unless you have Javascript enabled, clicking on talk pages should include times in your computer's local time setting. Dates might still be in America/Toronto.</p>
+Times are in Eastern Standard Time (America/Toronto, GMT-5) unless you have Javascript enabled. Clicking on talk pages should include times in your computer's local time setting. Please doublecheck times/dates.</p>
 
-        <p>Depending on which media player you use, you may enter the stream address
+        <p>Depending on which media player you use, you can enter the stream address
         in a graphical user interface or provide it as an argument to the program
         when launching it from the terminal.
       </p>
@@ -3024,7 +3074,7 @@ vlc https://live0.emacsconf.org/gen.webm
 ffplay https://live0.emacsconf.org/gen.webm
 </pre>
 
-<p>You can also watch it in VLC by using menu - Media - Open Network Stream and putting in <code>https://live0.emacsconf.org/gen.webm</code></p>.
+<p>You can also watch it in VLC by using menu - Media - Open Network Stream and putting in <code>https://live0.emacsconf.org/gen.webm</code> .</p>
 
 <p>If you experience any disruptions, try reloading the page you're using
 to watch the video. If that still doesn't work, please check our
@@ -3051,7 +3101,7 @@ when the host has opened the Q&A.</p>
                 (insert
                  (emacsconf-replace-plist-in-string
                   track
-                  "<html><head><title>Watch EmacsConf ${name} track</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>")
+                  "<html><head><meta charset=\"utf-8\" /><title>Watch EmacsConf ${name} track</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>")
                  (emacsconf-publish-format-watch-track (append track
                                                                (list :title
                                                                      (emacsconf-replace-plist-in-string
@@ -3065,7 +3115,7 @@ when the host has opened the Q&A.</p>
                 (insert
                  (emacsconf-replace-plist-in-string
                   track
-                  "<html><head><title>Watch EmacsConf ${name} track (low-res)</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>")
+                  "<html><head><meta charset=\"utf-8\" /><title>Watch EmacsConf ${name} track (low-res)</title><link rel=\"stylesheet\" type=\"text/css\" href=\"/style.css\"></link></head><body>")
                  (emacsconf-publish-format-watch-track
                   (append (list :stream (plist-get track :480p)
                                 :title (emacsconf-replace-plist-in-string track "EmacsConf ${year}: ${name} track (low-res)"))
@@ -3129,19 +3179,19 @@ when the host has opened the Q&A.</p>
         (append talk (list :base-url emacsconf-base-url :bbb-redirect-url bbb-redirect-url))
         (pcase status
           ('before
-           "<html><head><meta http-equiv=\"refresh\" content=\"5; URL=${bbb-redirect-url}\"></head><body>
+           "<html><head><meta charset=\"utf-8\" /><meta http-equiv=\"refresh\" content=\"5; URL=${bbb-redirect-url}\"></head><body>
 The Q&A room for ${title} is not yet open. This page will refresh every 5 seconds until the BBB room is marked as open, or you can refresh it manually.</body></html>")
           ('open
-           "<html><head><meta http-equiv=\"refresh\" content=\"0; URL=${bbb-room}\"></head><body>
+           "<html><head><meta charset=\"utf-8\" /><meta http-equiv=\"refresh\" content=\"0; URL=${bbb-room}\"></head><body>
 The live Q&A room for ${title} is now open. You should be redirected to <a href=\"${bbb-room}\">${bbb-room}</a> automatically, but if not, please visit the URL manually to join the Q&A.</body></html>")
           ('after
-           "<html><head><body>
+           "<html><head><meta charset=\"utf-8\" /><body>
 The Q&A room for ${title} has finished. You can find more information about the talk at <a href=\"${base-url}${url}\">${base-url}${url}</a>.</body></html>")
 					('mod
-           "<html><head><meta http-equiv=\"refresh\" content=\"0; URL=${bbb-room}?viewerCode=${bbb-mod-code}\"></head><body>
+           "<html><head><meta charset=\"utf-8\" /><meta http-equiv=\"refresh\" content=\"0; URL=${bbb-room}?viewerCode=${bbb-mod-code}\"></head><body>
 The live Q&A room for ${title} is now open. You should be redirected to <a href=\"${bbb-room-with-code}\">${bbb-room-with-code}</a> automatically, but if not, please visit the URL manually to moderate the Q&A.</body></html>")
           (_
-           "<html><head><body>
+           "<html><head><meta charset=\"utf-8\" /><body>
 There is no live Q&A room for ${title}. You can find more information about the talk at <a href=\"${base-url}${url}\">${base-url}${url}</a>.</body></html>"
            )))))))
 
