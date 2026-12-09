@@ -890,7 +890,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
   <body>
     <header>
       <h1><a href=\"${base-url}${year}/\">${name} ${year}</a> Livestreams</h1>
-      <h3>December 2 (Saturday) and 3 (Sunday), 2023</h3>
+      <h3>${days}</h3>
     </header>
     <main>
       <table>
