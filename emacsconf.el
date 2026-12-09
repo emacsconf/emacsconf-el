@@ -61,6 +61,10 @@
   "Directory where the Ansible repository is."
   :group 'emacsconf
   :type 'directory)
+(defcustom emacsconf-help-email "sacha@sachachua.com"
+  "E-mail address to reach out to for help."
+  :type 'string
+  :group 'emacsconf)
 
 (defcustom emacsconf-timezone "US/Eastern" "Main timezone."
   :group 'emacsconf
@@ -874,6 +878,8 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 	"Fix buffer and add check-in time."
 	(when (stringp (plist-get o :buffer))
 		(plist-put o :buffer (string-to-number (plist-get o :buffer))))
+	(unless (plist-get o :buffer)
+		(plist-put o :buffer emacsconf-schedule-default-buffer-minutes-for-live-q-and-a))
   (unless (or (null (plist-get o :status))
               (string= (plist-get o :status) "CANCELLED")
               (string-match "after" (or (plist-get o :q-and-a) "")))
@@ -881,6 +887,13 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 				(progn
 					(plist-put o :live-time (plist-get o :start-time))
 					(plist-put o :qa-time (plist-get o :live-time))
+					(plist-put o :live-end-time
+										 (time-add (plist-get o :live-time)
+															 (seconds-to-time (* (+
+																										(or (plist-get o :buffer)
+																												emacsconf-schedule-default-buffer-minutes-for-live-q-and-a)
+																										(string-to-number (plist-get o :time)))
+																									 60))))
 					(plist-put
 					 o :checkin-label
 					 (format "%d minute(s) before the scheduled start of your talk, since you don't have a pre-recorded video"
@@ -895,24 +908,25 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 									(+
 									 (time-to-seconds (plist-get o :start-time))
 									 (* 60 (string-to-number (or (plist-get o :video-time) "0")))
-									 (* 60 (string-to-number (or (plist-get o :intro-time) "0")))
-									 )))
+									 (* 60 (string-to-number (or (plist-get o :intro-time) "0"))))))
+			(plist-put o :checkin-time
+                 (seconds-to-time
+									(time-subtract (plist-get o :live-time)
+																 (seconds-to-time (* emacsconf-checkin-minutes 60)))))
 			(plist-put
-					 o :confirm-checkin-time
-					 (seconds-to-time (time-subtract
-														 (plist-get o :live-time)
-														 (seconds-to-time (* emacsconf-stream-before-live-confirm-checkin 60)))))
+			 o :confirm-checkin-time
+			 (seconds-to-time (time-subtract
+												 (plist-get o :live-time)
+												 (seconds-to-time (* emacsconf-stream-before-live-confirm-checkin 60)))))
+			(plist-put o :live-end-time
+								 (time-add (plist-get o :live-time)
+													 (seconds-to-time (* (plist-get o :buffer) 60))))
+
 			(unless (string-match "none\\|after" (or (plist-get o :q-and-a) "none"))
 				(plist-put o :qa-time
 									 (plist-get o :live-time)))
       (plist-put o :checkin-label
-                 "30 minutes before the scheduled start of your Q&A, since you have a pre-recorded video")
-      (when (plist-get o :video-time)
-        (plist-put o :checkin-time
-                   (seconds-to-time
-										(time-subtract (time-add (plist-get o :start-time)
-																						 (seconds-to-time (* 60 (string-to-number (plist-get o :video-time)))))
-																	 (seconds-to-time (/ 3600 2))))))))
+                 "30 minutes before the scheduled start of your Q&A, since you have a pre-recorded video")))
   o)
 
 (require 'emacsconf-pad)
@@ -974,7 +988,6 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 		(plist-put o :channel (plist-get track :channel))
     (plist-put o :bbb-backstage (concat emacsconf-media-base-url emacsconf-year "/backstage/assets/redirects/mod/bbb-" (plist-get o :slug) ".html"))
 		(plist-put o :pad-url (format "https://pad.emacsconf.org/%s-%s" emacsconf-year (plist-get o :slug)))
-		(plist-put o :transcript-pad-url (format "https://pad.emacsconf.org/%s-%s-transcript" emacsconf-year (plist-get o :slug)))
 		(cond
      ((string= (or (plist-get o :q-and-a) "") "")
       (plist-put o :qa-info "none")
@@ -991,6 +1004,7 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 			(plist-put o :qa-url (plist-get o :bbb-redirect))
 			(plist-put o :qa-backstage-url
 								 (format "https://media.emacsconf.org/%s/backstage/assets/redirects/mod/bbb-%s.html" emacsconf-year (plist-get o :slug)))
+			(plist-put o :qa-backstage-url-direct (plist-get o :bbb-room-with-code))
 			(plist-put o :qa-type "live")
       (plist-put o :qa-link (format "<a href=\"%s\">BBB</a>" (plist-get o :bbb-redirect))))
      ((string-match "IRC" (plist-get o :q-and-a))
@@ -998,6 +1012,7 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
                                     (emacsconf-surround ", speaker nick: " (plist-get o :irc) "")))
 			(plist-put o :qa-url (plist-get o :webchat-url))
 			(plist-put o :qa-backstage-url (plist-get o :webchat-url))
+			(plist-put o :qa-backstage-url-direct (plist-get o :qa-backstage-url))
 			(plist-put o :qa-type "irc")
       (plist-put o :qa-link (format "<a href=\"%s\">%s</a>" (plist-get o :webchat-url) (plist-get o :qa-info))))
      ((string-match "Mumble" (plist-get o :q-and-a))
@@ -1008,6 +1023,7 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
       (plist-put o :qa-info "Etherpad")
 			(plist-put o :qa-url (plist-get o :pad-url))
 			(plist-put o :qa-backstage-url (plist-get o :pad-url))
+			(plist-put o :qa-backstage-url-direct (plist-get o :qa-backstage-url))
 			(plist-put o :qa-type "pad")
       (plist-put o :qa-link (when (plist-get o :pad-url)
 															(format "<a href=\"%s\">%s</a>"
@@ -1019,6 +1035,9 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 				(plist-put o :qa-backstage-url (plist-get o :pad-url))))
     (plist-put o :recorded-intro
 							 (emacsconf-talk-file o "--intro.webm"))
+		(when (or (string= (plist-get o :qa-type) "live")
+							(not (plist-get o :video-time)))
+				(plist-put o :transcript-pad-url (format "https://pad.emacsconf.org/%s-%s-transcript" emacsconf-year (plist-get o :slug))))
     o))
 
 (defun emacsconf-search-talk-info (search &optional info)
@@ -1224,14 +1243,14 @@ If FORMAT is 'latex, use LaTeX-style escapes instead."
   (let ((a attrs) name val)
     (while a
       (setq name (pop a) val (pop a))
-      (when (stringp val)
+      (when val
         (setq string
               (replace-regexp-in-string
 							 (regexp-quote
 								(if (eq format 'latex)
 										(concat "\\" (substring (symbol-name name) 1))
 									(concat "${" (substring (symbol-name name) 1) "}")))
-               (or val "")
+               (or (format "%s" val) "")
                string t t))))
     string))
 
