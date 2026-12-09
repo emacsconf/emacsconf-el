@@ -858,7 +858,7 @@ ${signature}"
 			(setq result format "%s\nYou don't have to be there, just letting you know. We'll e-mail you the questions afterwards! =)"))
 		(when (and is-speaker (plist-get o :checkin-time))
 			(setq result
-						(format "%s\nPlease plan to check in by %s (or earlier) for go-live time of approximately %s"
+						(format "%s\nPlease plan to check in by\n%s (or earlier)\nfor GO-LIVE time of approximately\n%s"
 										result
 										(emacsconf-timezone-strings-combined
 										 (plist-get o :checkin-time)
@@ -1883,7 +1883,14 @@ ${signature}
 					(if (plist-get group :slug)
 							(list group)
 						(cdr group))
-					"; ")))
+					"; "))
+				(checkin-icals
+				 (seq-keep
+					(lambda (talk)
+						(let ((filename (expand-file-name (concat (plist-get talk :file-prefix) "--backstage--checkin.ics") emacsconf-cache-dir)))
+							(when (file-exists-p filename)
+								filename)))
+					(cdr group))))
 		(emacsconf-mail-prepare
 		 (list
 			:subject "${conf-name} ${year}: Schedule update as of ${date}: ${summary}"
@@ -1902,7 +1909,9 @@ I tweaked the schedule a lot to try to squeeze in as much as possible. (Why yes,
 
 ${schedule}
 
-We're hoping to gradually firm this schedule up, so please let us know if you need to reschedule!
+${ical}We're hoping to gradually firm this schedule up, so please let us know if you need to reschedule!
+
+(This isn't the final e-mail with all the check-in information yet. I'll probably send that one this Friday. This is more of a heads-up that the schedule has changed. =)
 
 ${signature}")
 		 (or (plist-get group :email)
@@ -1921,6 +1930,14 @@ ${signature}")
 			 (plist-get (car (cdr group)) :speakers-short))
 			:signature user-full-name
 			:summary summary
+			:ical (if checkin-icals
+								(format
+								 "I'm experimenting with attaching an iCal so you can get a sense of where you are in the schedule. It's also available at %s in case there have been other updates. I haven't quite figured out how to get it to do the fancy thing in people's e-mail clients yet, so it's just an attachment. (Maybe next year!)\n\n"
+								 (mapconcat
+									(lambda (filename)
+										(emacsconf-backstage-url (file-name-nondirectory filename)))
+									checkin-icals))
+							"")
 			:schedule
 			(mapconcat (lambda (talk)
 									 (emacsconf-indent-string
@@ -1939,7 +1956,12 @@ ${signature}")
 								 (if (plist-get group :slug)
 										 (list group)
 									 (cdr group))
-								 "\n\n")))))
+								 "\n\n")))
+		(save-excursion
+			(goto-char (point-max))
+			(mapc (lambda (file)
+							(mml-attach-file file "text/calendar" "Calendar entry as attachment" "attachment"))
+						checkin-icals))))
 
 (defun emacsconf-mail-check-in-update (talk-or-group)
 	"E-mail day-of schedule updates"

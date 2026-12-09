@@ -166,4 +166,180 @@ ${markdown}
 																									(plist-get track :name)))))))
         (seq-group-by (lambda (o) (plist-get o :track)) (emacsconf-publish-prepare-for-display (or info (emacsconf-get-talk-info))))))
 
+(defvar emacsconf-ical-organizer "CN=EmacsConf:mailto:emacsconf-org@gnu.org")
+
+(defun emacsconf-ical-format-checkin-for-talk (o &optional updated)
+	"Format the check-in details for talk."
+	(setq updated (or updated (format-time-string "%Y%m%dT%H%M%SZ" nil t)))
+	(unless (member (plist-get o :qa-type) '("none" "email"))
+		(setq o (append
+						 (list
+							:conf-year emacsconf-year
+							:base-url emacsconf-base-url
+							:conf-name emacsconf-name
+							:checkin-minutes emacsconf-checkin-minutes
+							:checkin-time-fmt (emacsconf-timezone-strings-combined (plist-get o :checkin-time) (plist-get o :timezone) "%-I:%M %p")
+							:help emacsconf-help-email
+							:start-time-fmt (emacsconf-timezone-strings-combined (plist-get o :start-time) (plist-get o :timezone) "%-I:%M %p")
+							:live-time-fmt (emacsconf-timezone-strings-combined (plist-get o :live-time) (plist-get o :timezone) "%-I:%M %p")
+							:chat (format "%s?join=%s,%s"
+														emacsconf-chat-base
+														(plist-get o :channel)
+														emacsconf-erc-org-channel))
+						 o))
+		(string-join
+		 (delq
+			nil
+			(list
+			 "BEGIN:VEVENT"
+			 (emacsconf-ical-fold
+				(format "SUMMARY:%s: Check in for %s"
+								emacsconf-name
+								emacsconf-year
+								(plist-get o :title)))
+			 (concat "ORGANIZER;" emacsconf-ical-organizer)
+			 (concat "LOCATION:" emacsconf-erc-org-channel)
+			 (when (plist-get o :email)
+				 (mapconcat (lambda (email)
+											(string-trim (replace-regexp-in-string
+																		"\n" "\r\n"
+
+																		(org-icalendar-fold-string
+																		 (concat "ATTENDEE;RSVP=TRUE;PARTSTAT=NEEDS-ACTION:"
+																						 (emacsconf-ical-fold (format "mailto:%s"
+																														(car email)
+																														(car email))))))))
+										(mail-header-parse-addresses (plist-get o :email))
+										"\r\n"))
+			 (if (plist-get o :uuid)
+					 (concat "UID:" (plist-get o :uuid))
+				 (concat "UID:" emacsconf-id "-" emacsconf-year "-" (plist-get o :slug)))
+			 (concat "URL:" (plist-get o :absolute-url))
+			 (concat "DTSTART:" (format-time-string "%Y%m%dT%H%M%SZ" (plist-get o :checkin-time) t))
+			 (concat "DTEND:" (format-time-string
+												 "%Y%m%dT%H%M%SZ"
+												 (or (plist-get o :live-end-time)
+														 (time-add
+															(plist-get o :checkin-time)
+															(seconds-to-time
+															 (* 60
+																	(+ emacsconf-checkin-minutes
+																		 emacsconf-schedule-default-buffer-minutes-for-live-q-and-a)))))
+												 t))
+			 (if updated (concat "DTSTAMP:" updated))
+			 (if updated (format "SEQUENCE:%d" (float-time (date-to-time updated))))
+			 (if updated (concat "LAST-MODIFIED:" updated))
+			 (emacsconf-ical-fold
+				(emacsconf-replace-plist-in-string
+				 o
+				 (cond
+					((not (plist-get o :video-time)) ; live talk
+					 "DESCRIPTION:Thank you for contributing to ${conf-name} ${conf-year}!
+
+CHECK-IN TIME:
+${checkin-time-fmt}
+
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+
+After we connect, you can go to ${bbb-room-with-code} and get ready to do your live presentation at the following time.
+
+GO-LIVE:
+${live-time-fmt}
+
+If you'd like to keep an eye on the questions/conversations outside the BigBlueButton room (totally optional, might be easier if you have a second screen):
+${pad-url}
+${channel} (${webchat-url})
+
+More details about the process and what to expect: ${base-url}${conf-year}/speakers/
+Times may shift slightly. We'll let you know after you check in, and we'll email you if there are big changes or if we move your talk earlier.
+
+If you're having trouble checking in, please contact us at ${help}.
+"
+					 )
+					((string= (plist-get o :qa-type) "live") ; pre-recorded, has BBB Q&A
+					 "DESCRIPTION:Thank you for contributing to ${conf-name} ${conf-year}!
+
+CHECK-IN TIME:
+${checkin-time-fmt}
+
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+
+After we connect, you can go to ${qa-backstage-url-direct} and get ready to go live after your talk.
+
+GO-LIVE:
+${live-time-fmt}
+
+If you'd like to keep an eye on the questions/conversations outside the BigBlueButton room (totally optional, might be easier if you have a second screen):
+${pad-url}
+${channel} (${webchat-url})
+
+You have a pre-recorded video, so it will start playing at
+${start-time-fmt} on the stream. It is ${video-time} minutes long, and you'll go live after it finishes.
+
+More details about the process and what to expect: ${base-url}${conf-year}/speakers/
+Times may shift slightly. We'll let you know after you check in, and we'll email you if there are big changes or if we move your talk earlier.
+
+If you're having trouble checking in, please contact us at ${help}."
+					 )
+					(t													 ; pre-recorded, IRC or Etherpad
+					 "DESCRIPTION:Thank you for contributing to ${conf-name} ${conf-year}!
+
+CHECK-IN TIME:
+${checkin-time-fmt}
+
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+
+After we connect, you can go to ${qa-backstage-url-direct} and get ready to go live.
+GO-LIVE:
+${live-time-fmt}
+
+If you'd like to keep an eye on the questions/conversations outside the BigBlueButton room (totally optional, might be easier if you have a second screen):
+${pad-url}
+${channel} (${webchat-url})
+
+You have a pre-recorded video, so it will start playing at
+${start-time-fmt} on the stream. It is ${video-time} minutes long, and you'll go live after it finishes.
+
+More details about the process and what to expect: ${base-url}${conf-year}/speakers/
+Times may shift slightly. We'll let you know after you check in, and we'll email you if there are big changes or if we move your talk earlier.
+
+If you're having trouble checking in, please contact us at ${help}.
+"))
+				 ))
+			 "END:VEVENT"))
+		 "\r\n")))
+
+(defun emacsconf-ical-generate-checkin (talk)
+	"Create a backstage iCal file for TALK.
+It spans from check-in time to the time of the next talk.
+In the body, it includes the Q&A information.
+"
+	(let ((updated (format-time-string "%Y%m%dT%H%M%SZ" nil t))
+				(filename (expand-file-name (concat (plist-get talk :file-prefix) "--backstage--checkin.ics") emacsconf-cache-dir)))
+		(write-region
+		 (string-join
+			(list
+       "BEGIN:VCALENDAR"
+       "VERSION:2.0"
+       (concat "PRODID:-//" emacsconf-name "//" emacsconf-year "//EN")
+			 (concat "X-WR-CALNAME:" emacsconf-name " " emacsconf-year (emacsconf-surround " " (plist-get talk :slug) "" ""))
+			 "CALSCALE:GREGORIAN"
+       "METHOD:REQUEST"
+			 (emacsconf-ical-format-checkin-for-talk talk updated)
+       "END:VCALENDAR")
+			"\r\n")
+		 nil
+		 filename)
+		filename))
+
+;;;###autoload
+(defun emacsconf-ical-generate-all-checkins ()
+  "Generate all checkin files."
+  (interactive)
+	(let ((emacsconf-publishing-phase 'conference))
+		(mapc (lambda (o)
+						(unless (member (plist-get o :qa-type) '("none" "email"))
+							(emacsconf-ical-generate-checkin o)))
+					(emacsconf-publish-prepare-for-display (emacsconf-get-talk-info)))))
+
 (provide 'emacsconf-ical)
