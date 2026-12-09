@@ -75,7 +75,8 @@ RERUN otherwise."
 							(buttonize
 							 (format "%s %d/%d"
 											 id
-											 (alist-get 'listener entry 0)
+											 ;; Icecast's JSON calls this "listeners"
+								 (or (alist-get 'listeners entry) (alist-get 'listener entry) 0)
 											 (alist-get 'listener_peak entry 0))
 							 (lambda (id)
 								 (shell-command
@@ -98,7 +99,6 @@ RERUN otherwise."
 				(success-func
 				 (cl-function
 					(lambda (&key data &allow-other-keys)
-						(prin1 data)
 						(setq emacsconf-dashboard-icecast-stats
 									(cons (current-time)
 												(alist-get 'source (alist-get 'icestats data))))))))
