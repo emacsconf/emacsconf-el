@@ -64,8 +64,8 @@
   :group 'emacsconf
   :type 'string)
 
-(defcustom emacsconf-erc-hallway "#emacsconf" "Channel for hallway conversations")
-(defcustom emacsconf-erc-org "#emacsconf-org" "Channel for organizers")
+(defcustom emacsconf-erc-hallway-channel "#emacsconf" "Channel for hallway conversations" :group 'emacsconf)
+(defcustom emacsconf-erc-org-channel "#emacsconf-org" "Channel for organizers" :group 'emacsconf)
 
 (defcustom emacsconf-topic-templates
   '(("#emacsconf" "Welcome to EmacsConf 2026 | please join our track-specific channels #emacsconf-gen and #emacsconf-dev as well | Subscribe to https://lists.gnu.org/mailman/listinfo/emacsconf-discuss for updates")
@@ -240,7 +240,7 @@ If MESSAGE is not specified, reset the topic to the template."
 					(erc-send-message (format "or discuss the talk on IRC (nick: %s)"
 																		(plist-get talk :irc)))))))
 		;; Short announcement in #emacsconf
-		(emacsconf-erc-with-channels (list emacsconf-erc-hallway emacsconf-erc-org)
+		(emacsconf-erc-with-channels (list emacsconf-erc-hallway-channel emacsconf-erc-org-channel)
 			(erc-send-message (format "-- %s track: %s: %s (watch: %s, pad: %s, channel: #%s)"
 																(plist-get talk :track)
 																(plist-get talk :slug)
@@ -261,7 +261,7 @@ If MESSAGE is not specified, reset the topic to the template."
 																(plist-get talk :qa-info)
 																(plist-get talk :watch-url)
 																(plist-get talk :pad-url))))
-		(emacsconf-erc-with-channels (list emacsconf-erc-hallway emacsconf-erc-org)
+		(emacsconf-erc-with-channels (list emacsconf-erc-hallway-channel emacsconf-erc-org-channel)
 			(erc-send-message (format "-- Q&A beginning for \"%s\" in the %s track (%s) Watch: %s Add notes/questions: %s . Chat: #%s"
 																(plist-get talk :title)
 																(plist-get talk :track)
@@ -281,7 +281,7 @@ If MESSAGE is not specified, reset the topic to the template."
 																(plist-get talk :qa-info)
 																(plist-get talk :watch-url)
 																(plist-get talk :pad-url))))
-		(emacsconf-erc-with-channels (list emacsconf-erc-hallway emacsconf-erc-org)
+		(emacsconf-erc-with-channels (list emacsconf-erc-hallway-channel emacsconf-erc-org-channel)
 			(erc-send-message (format "-- Q&A now open for \"%s\" in the %s track (%s). Watch: %s Add notes/questions: %s IRC: #%s"
 																(plist-get talk :title)
 																(plist-get talk :track)
@@ -300,7 +300,7 @@ If MESSAGE is not specified, reset the topic to the template."
 																(plist-get talk :title)
 																(plist-get talk :qa-info)
 																(plist-get talk :pad-url))))
-		(emacsconf-erc-with-channels (list emacsconf-erc-hallway emacsconf-erc-org)
+		(emacsconf-erc-with-channels (list emacsconf-erc-hallway-channel emacsconf-erc-org-channel)
 			(erc-send-message (format "-- Q&A continues off-stream for \"%s\" in the %s track (%s) Add notes/questions: %s IRC: #%s"
 																(plist-get talk :title)
 																(plist-get talk :track)
@@ -318,7 +318,7 @@ If MESSAGE is not specified, reset the topic to the template."
 																(plist-get talk :title)
 																(plist-get talk :pad-url)
 																(emacsconf-surround " Speaker IRC nick: " (plist-get talk :irc) "" ""))))
-		(emacsconf-erc-with-channels (list emacsconf-erc-hallway emacsconf-erc-org)
+		(emacsconf-erc-with-channels (list emacsconf-erc-hallway-channel emacsconf-erc-org-channel)
 			(erc-send-message (format "-- Q&A finished for \"%s\" in the %s track. Add notes/questions: %s %s"
 																(plist-get talk :title)
 																(plist-get talk :track)
