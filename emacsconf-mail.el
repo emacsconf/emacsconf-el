@@ -1911,7 +1911,7 @@ ${schedule}
 
 ${ical}We're hoping to gradually firm this schedule up, so please let us know if you need to reschedule!
 
-(This isn't the final e-mail with all the check-in information yet. I'll probably send that one this Friday. This is more of a heads-up that the schedule has changed. =)
+(This isn't the final e-mail with all the check-in information yet. I'll probably send that one this Friday. This is more of a save-the-date / heads-up. =) )
 
 ${signature}")
 		 (or (plist-get group :email)
@@ -1932,7 +1932,7 @@ ${signature}")
 			:summary summary
 			:ical (if checkin-icals
 								(format
-								 "I'm experimenting with attaching an iCal so you can get a sense of where you are in the schedule. It's also available at %s in case there have been other updates. I haven't quite figured out how to get it to do the fancy thing in people's e-mail clients yet, so it's just an attachment. (Maybe next year!)\n\n"
+								 "I'm experimenting with attaching an iCal so you can get a sense of where you are in the schedule. It's also available at %s in case there have been other updates.\n\n"
 								 (mapconcat
 									(lambda (filename)
 										(emacsconf-backstage-url (file-name-nondirectory filename)))
