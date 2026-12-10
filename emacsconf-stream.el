@@ -1198,10 +1198,10 @@ ffplay URL
 
 
 (autoload 'emacsconf-erc-remind "emacsconf-erc")
+(defvar emacsconf-stream-event-functions nil "Functions to call on EVENT.")
 (defun emacsconf-stream-remind (event)
   "Send reminders for EVENT to IRC and potentially BBB.
 For the before-live event, change the presentation."
-	(prin1 event)
 	(when-let* ((meeting-id (and (eq (plist-get event :type) 'before-live)
 															 (emacsconf-bbb-meeting-id-for-talk (plist-get event :slug)))))
 		(emacsconf-bbb-upload-go-live-presentation (plist-get event :slug)))
@@ -1216,7 +1216,8 @@ For the before-live event, change the presentation."
 			(emacsconf-bbb-send-message
 			 meeting-id
 			 emacsconf-backstage-user
-			 (plist-get event :text)))))
+			 (plist-get event :text))))
+	(run-hook-with-args 'emacsconf-stream-event-functions event))
 
 ;; (let ((event `(:time ,(time-add (current-time) (seconds-to-time 5)) :type checkin :speakers "Test" :slug "sat-hallway" :live-time ,(time-add (current-time) (seconds-to-time 120)) :qa-backstage-url "https://example.com" :track "General" :qa-type "live" :minutes 1 :time-iso ,(format-time-string "%FT%T%z" (time-add (current-time) (seconds-to-time 5)) t)))) (plist-put event :text (emacsconf-stream-format-event-reminder event)) (emacsconf-stream-schedule-reminder-timers (list event)))
 
@@ -1718,6 +1719,13 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 											(list :type 'before-live)
 											(copy-sequence talk-info))))
 						 (push event events))
+					 ;; Add the go-live event itself
+					 (push (append
+									(list
+									 :type 'go-live
+									 :time (plist-get talk-info :live-time))
+									(copy-sequence talk-info))
+								 events)
 					 ;; Going live
 					 ;; (push
 					 ;; 	(append
