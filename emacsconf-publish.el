@@ -1465,7 +1465,7 @@ Entries are sorted chronologically, with different tracks interleaved."
 								 emacsconf-tracks " - "))
 		 :schedule-directory
 		 (concat emacsconf-media-base-url emacsconf-year "/schedules/"))
-		"Times below are in ${timezone} (GMT${gmt-offset}) unless you have Javascript enabled, in which case we will try to translaze the times into your local time zone. Dates might not be translated.
+		"Times below are in ${timezone} (GMT${gmt-offset}) unless you have Javascript enabled, in which case we will try to translate the times into your local time zone. Dates might not be translated.
 
 [[!inline pages=\"internal(${year}/schedule-image)\" raw=\"yes\"]]
 
@@ -1514,7 +1514,8 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 	(message "Updating backstage index...")
 	(emacsconf-publish-backstage-index)
 	(emacsconf-schedule-update-from-info)
-	(memoize 'emacsconf-get-talk-info "5 seconds")
+	(unless (get 'emacsconf-get-talk-info :memoize-original-function)
+		(memoize 'emacsconf-get-talk-info "5 seconds"))
 	(unwind-protect
 			(progn
 				(message "Republishing organizer notebook...")
@@ -1540,8 +1541,8 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 				(message "Updating checkin PDFs...")
 				(emacsconf-stream-generate-all-checkin-pdfs)
 				(message "Updating in-between pages...")
-				(emacsconf-stream-generate-in-between-pages)
-				(memoize-restore 'emacsconf-get-talk-info))))
+				(emacsconf-stream-generate-in-between-pages))
+		(memoize-restore 'emacsconf-get-talk-info)))
 
 ;;;###autoload
 (defun emacsconf-publish-all-schedules-async ()
