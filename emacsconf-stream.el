@@ -1467,16 +1467,17 @@ If INFO is non-nil, use that as the schedule instead."
     (when (and test-mode (listp test-mode))
       (setq info (emacsconf-schedule-prepare-test-schedule test-mode info)))
 		(dolist (track emacsconf-tracks)
-			(let ((talks (seq-filter (lambda (talk)
-																 (string= (plist-get talk :track)
-																					(plist-get track :name)))
-															 info))
-						(crontab (expand-file-name (concat (plist-get track :id) ".crontab")
-																			 (concat (plist-get track :tramp) "~"))))
-				(with-temp-file crontab
-					(when (plist-get track :autopilot)
-						(insert (emacsconf-stream-format-crontab track talks test-mode))))
-				(emacsconf-stream-track-ssh track (concat "crontab ~/" (plist-get track :id) ".crontab"))))))
+			(when (plist-get track :stream)
+				(let ((talks (seq-filter (lambda (talk)
+																	 (string= (plist-get talk :track)
+																						(plist-get track :name)))
+																 info))
+							(crontab (expand-file-name (concat (plist-get track :id) ".crontab")
+																				 (concat (plist-get track :tramp) "~"))))
+					(with-temp-file crontab
+						(when (plist-get track :autopilot)
+							(insert (emacsconf-stream-format-crontab track talks test-mode))))
+					(emacsconf-stream-track-ssh track (concat "crontab ~/" (plist-get track :id) ".crontab")))))))
 
 ;;;###autoload
 (defun emacsconf-stream-cancel-crontab (track)
