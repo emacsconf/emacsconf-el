@@ -525,6 +525,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 	(interactive (list (emacsconf-complete-talk-info)))
 	(let* ((prev (or prev (emacsconf-previous-talk talk info)))
 				 (dir (expand-file-name "in-between" emacsconf-stream-asset-dir))
+				 (async-shell-command-buffer 'new-buffer)
 				 (template
 					(with-temp-buffer
 						(insert-file-contents
@@ -564,7 +565,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 		 nil
 		 (expand-file-name (concat (plist-get talk :slug) ".tex") dir))
     (shell-command
-		 (format "lualatex -shell-escape %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s"
+		 (format "lualatex -shell-escape %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s &"
 						 (expand-file-name (concat (plist-get talk :slug) ".tex")
 															 dir)
 						 (expand-file-name (concat (plist-get talk :slug) ".pdf")
@@ -574,6 +575,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 	"Use LaTeX to generate the intro slide for TALK based on assets/in-between/_template.tex."
 	(interactive (list (emacsconf-complete-talk-info)))
 	(let* ((prev (or prev (emacsconf-previous-talk talk info)))
+				 (async-shell-command-buffer 'new-buffer)
 				 (dir (expand-file-name "before-qa" emacsconf-stream-asset-dir))
 				 (template
 					(with-temp-buffer
@@ -612,7 +614,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 		 nil
 		 (expand-file-name (concat (plist-get talk :slug) ".tex") dir))
     (shell-command
-		 (format "lualatex -shell-escape %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s"
+		 (format "lualatex -shell-escape %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s &"
 						 (expand-file-name (concat (plist-get talk :slug) ".tex")
 															 dir)
 						 (expand-file-name (concat (plist-get talk :slug) ".pdf")
@@ -631,6 +633,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 	(interactive (list (let ((emacsconf-publishing-phase 'conference))
 											 (emacsconf-complete-talk-info))))
 	(let* ((dir (expand-file-name "checkin" emacsconf-stream-asset-dir))
+				 (async-shell-command-buffer 'new-buffer)
 				 (emacsconf-publishing-phase 'conference)
 				 (template
 					(with-temp-buffer
@@ -664,7 +667,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 		 nil
 		 filename)
     (shell-command
-		 (format "lualatex -shell-escape %s && pdftk %s.pdf cat 2 output %s"
+		 (format "lualatex -shell-escape %s && pdftk %s.pdf cat 2 output %s &"
 						 (shell-quote-argument filename)
 						 (shell-quote-argument (file-name-sans-extension filename))
 						 (shell-quote-argument go-live)))))
@@ -684,6 +687,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
   (setq info (or emacsconf-schedule-draft (emacsconf-publish-prepare-for-display (emacsconf-filter-talks (or info (emacsconf-get-talk-info))))))
   (let* ((by-track (seq-group-by (lambda (o) (plist-get o :track)) info))
          (dir (expand-file-name "in-between" emacsconf-stream-asset-dir))
+				 (async-shell-command-buffer 'new-buffer)
 				 (default-directory dir))
 		(dolist (track by-track)
 			(shell-command
@@ -695,7 +699,7 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 									 " ")
 				" "
 				(plist-get (emacsconf-get-track (car track)) :id)
-				"-in-between.pdf"
+				"-in-between.pdf &"
 				)))))
 
 (defun emacsconf-stream-generate-in-between-pages (&optional info)
@@ -958,22 +962,43 @@ ffplay URL
 
 (require 'diary-lib)
 (require 'text-property-search)
+
+(defun emacsconf-stream-countdown-to-next-talk (&optional slug)
+	"Display a countdown to the next talk."
+	(interactive (when (or current-prefix-arg
+												 (not emacsconf-stream-track))
+								 (list (emacsconf-complete-slug))))
+	(let ((talk (if slug
+									(emacsconf-resolve-talk slug)
+								(seq-find
+								 (lambda (o)
+									 (and (string= (plist-get o :track)
+																 emacsconf-stream-track)
+												(time-less-p (current-time)
+																		 (plist-get o :start-time))))
+								 (emacsconf-publish-prepare-for-display (emacsconf-get-talk-info))))))
+		(emacsconf-stream-display-clock-and-countdown
+		 (plist-get talk :start-time)
+		 (concat "Next talk: " (plist-get talk :title)))))
+
 (defun emacsconf-stream-display-clock-and-countdown (&optional time message)
   "TIME is HH:MM."
   (interactive "MTime: \nMMessage: ")
   (switch-to-buffer (get-buffer-create emacsconf-stream-clock-buffer))
   (erase-buffer)
-  (when (string= time "") (setq time nil))
+  (when (and (stringp time) (string= time "")) (setq time nil))
   (when (string= message "") (setq message nil))
-  (let* ((hhmm (and time (diary-entry-time time)))
+  (let* ((hhmm (and time (stringp time) (diary-entry-time time)))
          (target (and time
-                      (time-to-seconds (date-to-time
-                                        (concat (format-time-string "%Y-%m-%d" nil emacsconf-timezone)
-                                                "T"
-                                                (format "%02d:%02d:00"
-                                                        (/ hhmm 100)
-                                                        (% hhmm 100))
-                                                emacsconf-timezone-offset))))))
+											(if hhmm
+													(time-to-seconds (date-to-time
+																						(concat (format-time-string "%Y-%m-%d" nil emacsconf-timezone)
+																										"T"
+																										(format "%02d:%02d:00"
+																														(/ hhmm 100)
+																														(% hhmm 100))
+																										emacsconf-timezone-offset)))
+												(time-to-seconds time)))))
     (face-remap-add-relative 'default :height 300)
     (insert
      (propertize
@@ -1764,7 +1789,7 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 												(cdr pair)
 												(format-time-string "%FT%T%z" (plist-get o (car pair)) t)))
 								 (when prepare-for-json
-									 (setq o (cl-remf o (car pair))))))
+									 (cl-remf o (car pair)))))
 						 o)
 					 events))
 		(sort
