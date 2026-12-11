@@ -2068,14 +2068,21 @@ GROUP is (email . (talk talk))"
                            (null (plist-get o :email))
                            (string-match "after" (or (plist-get o :qa-type) ""))))
 												(emacsconf-get-talk-info))))))
-	(emacsconf-mail-prepare
-	 (list
-		:subject "${conf-name} ${year}: Check-in instructions"
-		:reply-to "${user-email}"
-		:mail-followup-to "${user-email}"
-		:log-note "emacsconf-mail-checkin-instructions-for-attending-speakers: sent check-in information for people who will be there"
-		:body
-		"${email-notes}Hello, ${speakers-short}!
+	(let ((checkin-icals
+				 (seq-keep
+					(lambda (talk)
+						(let ((filename (expand-file-name (concat (plist-get talk :file-prefix) "--backstage--checkin.ics") emacsconf-cache-dir)))
+							(when (file-exists-p filename)
+								filename)))
+					(cdr group))))
+		(emacsconf-mail-prepare
+		 (list
+			:subject "${conf-name} ${year}: Check-in instructions"
+			:reply-to "${user-email}"
+			:mail-followup-to "${user-email}"
+			:log-note "emacsconf-mail-checkin-instructions-for-attending-speakers: sent check-in information for people who will be there"
+			:body
+			"${email-notes}Hello, ${speakers-short}!
 
 We're looking forward to having you join us at ${conf-name}!
 Here's your talk page URL and checkin information:
@@ -2093,77 +2100,82 @@ Thank you for sharing your time and energy with the ${conf-name}
 community!
 
 ${signature}")
-   (car group)
-   (list
-		:year emacsconf-year
-		:base-url emacsconf-base-url
-		:conf-name emacsconf-name
-		:user-email user-mail-address
-		:email (car group)
-		:emergency emacsconf-emergency-contact
-		:plural (if (> (length (cdr group)) 1) "s" "")
-		:speakers-short (plist-get (cadr group) :speakers-short)
-		:url (mapconcat (lambda (o) (concat emacsconf-base-url (plist-get o :url)))
-										(cdr group) " , ")
-		:email-notes (emacsconf-surround "ZZZ: " (plist-get (cadr group) :email-notes) "\n\n" "")
-		:waiting (let ((waiting (seq-remove (lambda (o) (plist-get o :video-file)) (cdr group))))
-							 (cond
-								((= (length waiting) 0) "")
-								((= (length waiting) 1) "If you happen to be able to get a pre-recorded video together, I think we might be able to still manage that.${fill}\n\n")
-								(t "If you happen to be able to get your pre-recorded videos together, I think we might be able to still manage them.${fill}\n\n")))
-		:signature user-full-name
-		:bbb-tech-check-note
-		(if (seq-find (lambda (o)
-										(or (plist-get o :live)
-												(null (plist-get o :video-file))
-												(string= (plist-get o :qa-type) "live")))
-									(cdr group))
-				"\n\nIt might be a good idea to do a tech check to make sure I didn't mess up BigBlueButton. =) Feel free to connect to your BigBlueButton room before the conference using the URL and moderator code above so that you can try your audio, screensharing (optional), webcam (optional), etc. The server is up at the moment and should continue to be up until the conference, so you can do your tech check early if you want.${wrap}"
-			"")
-		:checkin-info
-		(mapconcat
-     (lambda (o)
-       (emacsconf-replace-plist-in-string
-				(append (list :base-url emacsconf-base-url
-											:check-in
-											(concat
-                       "Before "
-											 (emacsconf-timezone-strings-combined
-												(plist-get o :checkin-time)
-												(plist-get o :timezone))
-                       "\n  (this is " (plist-get o :checkin-label) ")")
-											:qa-info-speakers
-											(cond
-											 ((or (plist-get o :live) (null (plist-get o :video-file)))	;; intentionally a live talk
-												(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
-												(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
+		 (car group)
+		 (list
+			:year emacsconf-year
+			:base-url emacsconf-base-url
+			:conf-name emacsconf-name
+			:user-email user-mail-address
+			:email (car group)
+			:emergency emacsconf-emergency-contact
+			:plural (if (> (length (cdr group)) 1) "s" "")
+			:speakers-short (plist-get (cadr group) :speakers-short)
+			:url (mapconcat (lambda (o) (concat emacsconf-base-url (plist-get o :url)))
+											(cdr group) " , ")
+			:email-notes (emacsconf-surround "ZZZ: " (plist-get (cadr group) :email-notes) "\n\n" "")
+			:waiting (let ((waiting (seq-remove (lambda (o) (plist-get o :video-file)) (cdr group))))
+								 (cond
+									((= (length waiting) 0) "")
+									((= (length waiting) 1) "If you happen to be able to get a pre-recorded video together, I think we might be able to still manage that.${fill}\n\n")
+									(t "If you happen to be able to get your pre-recorded videos together, I think we might be able to still manage them.${fill}\n\n")))
+			:signature user-full-name
+			:bbb-tech-check-note
+			(if (seq-find (lambda (o)
+											(or (plist-get o :live)
+													(null (plist-get o :video-file))
+													(string= (plist-get o :qa-type) "live")))
+										(cdr group))
+					"\n\nIt might be a good idea to do a tech check to make sure I didn't mess up BigBlueButton. =) Feel free to connect to your BigBlueButton room before the conference using the URL and moderator code above so that you can try your audio, screensharing (optional), webcam (optional), etc. The server is up at the moment and should continue to be up until the conference, so you can do your tech check early if you want.${wrap}"
+				"")
+			:checkin-info
+			(mapconcat
+			 (lambda (o)
+				 (emacsconf-replace-plist-in-string
+					(append (list :base-url emacsconf-base-url
+												:check-in
 												(concat
-                         "Use the moderator code "
-												 (plist-get o :bbb-mod-code)
-												 "\n    for this talk & Q&A BigBlueButton room: "
-												 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
-                       ((string= (plist-get o :qa-type) "none")
-												"Q&A: After the event; we'll collect the questions and e-mail them to you")
-											 ((string= (plist-get o :qa-type) "live")
-												(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
-												(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
-                        (concat
-                         "Use the moderator code "
-												 (plist-get o :bbb-mod-code)
-												 "\n    for this Q&A BigBlueButton room: "
-												 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
-											 ((string= (plist-get o :qa-type) "irc")
-												(concat "Q&A: On IRC: #" (plist-get o :channel) " ( " (plist-get o :webchat-url) " )"))
-											 ((string= (plist-get o :qa-type) "pad")
-												(concat "Q&A: On Etherpad"))
-											 (t "Q&A: After the event; we'll collect the questions and e-mail them to you")))
-								o)
-				"- ${title}
+												 "Before "
+												 (emacsconf-timezone-strings-combined
+													(plist-get o :checkin-time)
+													(plist-get o :timezone))
+												 "\n  (this is " (plist-get o :checkin-label) ")")
+												:qa-info-speakers
+												(cond
+												 ((or (plist-get o :live) (null (plist-get o :video-file)))	;; intentionally a live talk
+													(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
+													(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
+													(concat
+													 "Use the moderator code "
+													 (plist-get o :bbb-mod-code)
+													 "\n    for this talk & Q&A BigBlueButton room: "
+													 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
+												 ((string= (plist-get o :qa-type) "none")
+													"Q&A: After the event; we'll collect the questions and e-mail them to you")
+												 ((string= (plist-get o :qa-type) "live")
+													(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
+													(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
+													(concat
+													 "Use the moderator code "
+													 (plist-get o :bbb-mod-code)
+													 "\n    for this Q&A BigBlueButton room: "
+													 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
+												 ((string= (plist-get o :qa-type) "irc")
+													(concat "Q&A: On IRC: #" (plist-get o :channel) " ( " (plist-get o :webchat-url) " )"))
+												 ((string= (plist-get o :qa-type) "pad")
+													(concat "Q&A: On Etherpad"))
+												 (t "Q&A: After the event; we'll collect the questions and e-mail them to you")))
+									o)
+					"- ${title}
   Info and sched: ${base-url}${url}
   Check-in: ${check-in}
   Pad: ${pad-url}
   ${qa-info-speakers}"))
-		 (cdr group) "\n\n"))))
+			 (cdr group) "\n\n")))
+		(save-excursion
+			(goto-char (point-max))
+			(mapc (lambda (file)
+							(mml-attach-file file "text/calendar" "Calendar entry as attachment" "attachment"))
+						checkin-icals))))
 
 (defun emacsconf-mail-checkin-instructions-for-nonattending-speakers (group)
   "Send checkin note to speakers who will not be there.
