@@ -1421,25 +1421,37 @@ If TIMEZONES is a string, split it by commas."
 											(if (stringp timezones)
 													(split-string timezones " *, *" t)
 												timezones))))
-		(concat base-time
-						(format-time-string " UTC%z" time emacsconf-timezone)
-						;; " in "
-						;; (emacsconf-schedule-rename-etc-timezone emacsconf-timezone)
-						(if timezones
-								(concat
-								 " (which is "
-								 (mapconcat
-									(lambda (tz)
-										(let ((translated-time (format-time-string format time tz)))
-											(if (string= translated-time base-time)
-													(concat "the same in " (emacsconf-schedule-rename-etc-timezone tz))
-												(if (string= tz "Etc/UTC")
-														translated-time
-													(concat translated-time " in " (emacsconf-schedule-rename-etc-timezone tz))))))
-									timezones
-									"; ")
-								 ")")
-							""))))
+		(if (= (length timezones) 1)
+				;; Only one timezone, let's prioritize showing it in that one and show conference time afterwards
+				(let ((translated-time (format-time-string format time (car timezones))))
+					(concat
+					 (if (string= (car timezones) "Etc/UTC")
+							 translated-time
+						 (concat translated-time " in " (emacsconf-schedule-rename-etc-timezone (car timezones))))
+					 (if (string= translated-time base-time)
+							 (concat " which is the same in " (emacsconf-schedule-rename-etc-timezone emacsconf-timezone))
+						 (concat " which is "
+										 base-time
+										 (format-time-string " in UTC%z" time emacsconf-timezone)))))
+			(concat base-time
+							(format-time-string " UTC%z" time emacsconf-timezone)
+							;; " in "
+							;; (emacsconf-schedule-rename-etc-timezone emacsconf-timezone)
+							(if timezones
+									(concat
+									 " (which is "
+									 (mapconcat
+										(lambda (tz)
+											(let ((translated-time (format-time-string format time tz)))
+												(if (string= translated-time base-time)
+														(concat "the same in " (emacsconf-schedule-rename-etc-timezone tz))
+													(if (string= tz "Etc/UTC")
+															translated-time
+														(concat translated-time " in " (emacsconf-schedule-rename-etc-timezone tz))))))
+										timezones
+										"; ")
+									 ")")
+								"")))))
 
 ;;;###autoload
 (defun emacsconf-convert-from-timezone (timezone time)
