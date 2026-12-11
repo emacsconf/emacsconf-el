@@ -948,6 +948,7 @@ Strategies:
 
 (defun emacsconf-bbb-register-recording-hook ()
   "Register the recording hook."
+	(interactive)
   (emacsconf-bbb-request (format "hooks/create?callbackURL=%s"
 										;; "hooks/create?callbackURL=%s&eventID=meeting-recording-started,meeting-recording-stopped,meeting-ended"
 										(url-hexify-string "http://127.0.0.1:8787/bbb-hook"))
