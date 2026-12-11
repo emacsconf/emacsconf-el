@@ -77,7 +77,7 @@
 (defcustom emacsconf-base-url "https://emacsconf.org/" "Includes trailing slash"
   :group 'emacsconf
   :type 'string)
-(defcustom emacsconf-publishing-phase 'schedule
+(defcustom emacsconf-publishing-phase 'conference
   "Controls what information to include.
 'program - don't include times
 'schedule - include times; use this leading up to the conference
