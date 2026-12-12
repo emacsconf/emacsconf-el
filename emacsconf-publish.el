@@ -354,15 +354,17 @@
                                          emacsconf-public-media-directory))))
     (unless (file-directory-p (file-name-directory new-filename))
       (make-directory (file-name-directory new-filename)))
-    (with-temp-file new-filename
-      (insert
-       "* " emacsconf-name " " emacsconf-year "\n\nTimes are in "
-			 (emacsconf-schedule-rename-etc-timezone timezone) " time zone. You can find this file and other calendars at "
-       emacsconf-media-base-url emacsconf-year "/schedules/ .\n\n"
-       (mapconcat (lambda (track)
-                    (emacsconf-publish-format-track-as-org track timezone info))
-                  emacsconf-tracks
-                  "\n")))))
+		(write-region
+		 (concat
+      "* " emacsconf-name " " emacsconf-year "\n\nTimes are in "
+			(emacsconf-schedule-rename-etc-timezone timezone) " time zone. You can find this file and other calendars at "
+      emacsconf-media-base-url emacsconf-year "/schedules/ .\n\n"
+      (mapconcat (lambda (track)
+                   (emacsconf-publish-format-track-as-org track timezone info))
+                 emacsconf-tracks
+                 "\n"))
+		 nil
+		 new-filename)))
 
 (defun emacsconf-publish-schedule-org-files (&optional info)
 	"Post the schedule as Org files for each time zone."
@@ -588,10 +590,16 @@
 																 (unless (eq emacsconf-publishing-phase 'resources)
 																	 (plist-get talk :transcript-pad-url))
 																 "\">Open transcript Etherpad (experimental)</a></li>" "")
+						 (if (plist-get talk :webchat-url)
+								 (format "<li><a href=\"%s\">#%s</a></li>"
+												 (plist-get talk :webchat-url)
+												 (plist-get talk :channel))
+							 "")
 						 (emacsconf-surround "<li><a href=\""
 																 (and (plist-get talk :backstage)
 																			(plist-get talk :bbb-backstage))
 																 "\">Open backstage BigBlueButton</a></li>" "")
+
 						 (if (and (plist-get talk :backstage)
 											(plist-get talk :bbb-mod-code))
 								 (format "<li><a href=\"#\" data-copy=\"%s\" data-label=\"Copied\">Copy BBB mod code</a>"
@@ -608,7 +616,7 @@
 										 (let ((talk (append '(:backstage nil) talk))) (emacsconf-publish-google-calendar-link talk)))
 						 (when (plist-get talk :backstage)
 							 (format "<li><a href=\"%s\">Download .ics to add to calendar (private link with modcode)</a></li>"
-													(emacsconf-publish-ical-link talk)))
+											 (emacsconf-publish-ical-link talk)))
 						 (format "<li><a href=\"%s\">Download .ics to add to calendar (public link)</a></li>"
 										 (let ((talk (append '(:backstage nil) talk))) (emacsconf-publish-ical-link talk)))
 						 (emacsconf-surround "<li><a href=\""
@@ -1528,6 +1536,7 @@ You can also get this schedule as iCalendar files: ${icals}. Importing that into
 																	 emacsconf-year
 																	 emacsconf-directory))))
 					(org-md-export-to-markdown))
+				(emacsconf-stream-crontabs)
 				(message "Updating watch pages...")
 				(emacsconf-publish-watch-pages)
 				(message "Updating json...")
@@ -2374,7 +2383,7 @@ ${include}
 	(interactive)
 	(let* ((emacsconf-publishing-phase 'conference)
 				 (events-json (json-encode
-											 (seq-into (emacsconf-stream-events nil t) 'vector)))
+											 (seq-into (emacsconf-stream-nd cevents nil t) 'vector)))
 				 (backstage-events-json
 					(json-encode
 					 (seq-into (emacsconf-stream-events t t) 'vector)))
@@ -3291,7 +3300,8 @@ This video is available under the terms of the Creative Commons Attribution-Shar
 		)
 
 	)
-(defvar emacsconf-publish-youtube-upload-command '("python3" "/home/sacha/vendor/youtube-upload/bin/youtube-upload"))
+(defvar emacsconf-publish-youtube-upload-command '("python3" "/home/sacha/vendor/youtube-upload/bin/youtube-upload"
+																	"--client-secrets=/home/sacha/vendor/youtube-upload/client_secret.json"))
 
 (defun emacsconf-publish-upload-to-youtube (properties)
 	"Use youtube-upload to upload the talk based on PROPERTIES.
@@ -3312,10 +3322,14 @@ Tends to be quota-limited, though."
 															 ((listp (plist-get properties :tags))
 																(string-join (plist-get properties :tags) ","))
 															 (t "emacs")))
-											(concat "--thumbnail=" (expand-file-name (concat (plist-get properties :slug) ".png") emacsconf-stream-asset-dir))
-											(concat "--publish-at=" (format-time-string "%FT%T%z" (plist-get properties :start-time) t))
+											(concat "--thumbnail="
+															(expand-file-name
+															 (concat
+																(plist-get properties :file-prefix) "--backstage--go-live.png")
+															 (expand-file-name "checkin" emacsconf-stream-asset-dir)))
+											(concat "--publish-at=" (format-time-string "%FT%T%z" (plist-get properties :date) t))
 											(concat "--category=" (or (plist-get properties :category) "Science & Technology"))
-											(concat "--privacy=" (or (plist-get properties :privacy) "unlisted"))
+											(concat "--privacy=" (or (plist-get properties :privacy) "private"))
 											(concat "--license=" (or (plist-get properties :license) "creativeCommon"))
 											(when (plist-get properties :date)
 												(concat "--recording-date="
@@ -3341,6 +3355,16 @@ Tends to be quota-limited, though."
 						 nil t t
 						 arguments)
 			(display-buffer (current-buffer))
+			(goto-char (point-min))
+			(when (re-search-forward "Video URL: \\(.+\\)" nil t)
+				(let ((url (match-string 1)))
+					(emacsconf-with-talk-heading (plist-get properties :slug)
+						(org-entry-put
+						 (point)
+						 (if (string= (plist-get properties :type) "Q&A")
+								 "QA_YOUTUBE_URL"
+							 "YOUTUBE_URL")
+						 url))))
 			(buffer-string))))
 
 (defun emacsconf-publish-answers-title (talk &optional len)
@@ -3413,11 +3437,14 @@ Tends to be quota-limited, though."
 	(let ((title (concat emacsconf-name " " emacsconf-year ": "
 											 (plist-get talk :title) " - " (plist-get talk :speakers))))
 		(list
+		 :type "talk"
+		 :slug (plist-get talk :slug)
 		 :file (emacsconf-talk-file talk "--main.webm")
 		 :tags emacsconf-publish-talk-video-tags
+		 :file-prefix (plist-get talk :file-prefix)
 		 :playlist (concat emacsconf-name " " emacsconf-year)
 		 :date (plist-get talk :start-time)
-		 :privacy (if (plist-get talk :public) "public" "unlisted")
+		 :privacy (if (plist-get talk :public) "public" "private")
 		 :title (if (< (length title) 100) title (concat (substring title 0 97) "..."))
 		 :description (emacsconf-publish-talk-description talk platform))))
 
@@ -3425,15 +3452,25 @@ Tends to be quota-limited, though."
 	(let ((title (concat emacsconf-name " " emacsconf-year " Q&A: "
 											 (plist-get talk :title) " - " (plist-get talk :speakers))))
 		(list
+		 :type "Q&A"
 		 :file (emacsconf-talk-file talk "--answers.webm")
+		 :slug (plist-get talk :slug)
 		 :tags emacsconf-publish-talk-video-tags
+		 :file-prefix (plist-get talk :file-prefix)
 		 :playlist (concat emacsconf-name " " emacsconf-year)
 		 :date (plist-get talk :start-time)
-		 :privacy (if (plist-get talk :qa-public) "public" "unlisted")
+		 :privacy (if (plist-get talk :qa-public) "public" "private")
 		 :title (if (< (length title) 100) title (concat (substring title 0 97) "..."))
 		 :description (emacsconf-publish-answers-description talk platform))))
 
+;;;###autoload
+(defun emacsconf-publish-talk-to-youtube (talk)
+  "Publish TALK to YouTube using youtube-upload."
+  (interactive (list (emacsconf-complete-talk-info)))
+	(emacsconf-publish-upload-talk talk "youtube"))
+
 (defun emacsconf-publish-upload-talk (talk platform)
+	"Upload talk to platform."
 	(interactive
 	 (list (emacsconf-complete-talk-info)
 				 (intern (completing-read "Platform: " '("youtube" "toobnix")))))
