@@ -351,9 +351,10 @@ If TIME is used, choose events around that time."
 			 (let* ((workspace-id (emacsconf-dashboard-bbb-get-workspace (plist-get talk :slug)))
 							(is-recording
 							 (string= "RECORDING"
-												(alist-get
-												 (intern (plist-get talk :internal-meeting-id))
-												 (alist-get 'state state))))
+												(and (plist-get talk :internal-meeting-id)
+														 (alist-get
+															(intern (plist-get talk :internal-meeting-id))
+															(alist-get 'state state)))))
 							(message (seq-find
 												;; TODO: filter by timestamp
 												(lambda (o)
@@ -431,13 +432,14 @@ If TIME is set, pretend that is the time."
 		(setq truncate-lines t)
 		(button-mode)
 		(visual-line-mode -1)
-		(insert "IC: " (emacsconf-dashboard-icecast-format-stats) "\n"
-						"YT: " (emacsconf-dashboard-youtube-format-stats) "\n"
-						(emacsconf-dashboard-erc-string) "\n"
-						(emacsconf-dashboard-format-events) "\n"
-						(emacsconf-dashboard-bbb-string)
-						(emacsconf-dashboard-missing-checkins))
-		(display-buffer (current-buffer))))
+		(insert
+		 "Updated: " (format-time-string "%H:%M:%S") "\n"
+		 "IC: " (emacsconf-dashboard-icecast-format-stats) "\n"
+		 "YT: " (emacsconf-dashboard-youtube-format-stats) "\n"
+		 (emacsconf-dashboard-erc-string) "\n"
+		 (emacsconf-dashboard-format-events) "\n"
+		 (emacsconf-dashboard-bbb-string)
+		 (emacsconf-dashboard-missing-checkins))))
 
 (defun emacsconf-dashboard-bbb-get-workspace (slug)
   "Return the virtual workspace for SLUG."
