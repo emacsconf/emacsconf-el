@@ -66,11 +66,11 @@
   :type 'string
   :group 'emacsconf)
 
-(defcustom emacsconf-timezone "US/Eastern" "Main timezone."
+(defcustom emacsconf-timezone "America/Toronto" "Main timezone."
   :group 'emacsconf
   :type 'string)
 
-(defcustom emacsconf-timezones '("US/Eastern" "US/Central" "US/Mountain" "US/Pacific" "UTC" "Europe/Paris" "Europe/Athens" "Asia/Kolkata" "Asia/Singapore" "Asia/Tokyo") "List of timezones."
+(defcustom emacsconf-timezones '("America/Toronto" "US/Central" "US/Mountain" "US/Pacific" "UTC" "Europe/Paris" "Europe/Athens" "Asia/Kolkata" "Asia/Singapore" "Asia/Tokyo") "List of timezones."
   :group 'emacsconf
   :type '(repeat string))
 
