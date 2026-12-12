@@ -984,6 +984,16 @@ The subheading should match `emacsconf-abstract-heading-regexp'."
 																	 (replace-regexp-in-string "#" ""
 																														 (plist-get track :channel))))
 												 ))
+			(plist-put o :checkin-chat-url
+								 (concat emacsconf-chat-base "?join=emacsconf"
+												 (if (string= (plist-get track :channel)
+																			"emacsconf")
+														 ""
+													 (concat ","
+																	 (replace-regexp-in-string "#" ""
+																														 (plist-get track :channel))))
+												 ","
+												 (replace-regexp-in-string "^#" "" emacsconf-erc-checkin-channel)))
 			(plist-put o :track-id (plist-get track :id)))
 		(plist-put o :channel (plist-get track :channel))
     (plist-put o :bbb-backstage (concat emacsconf-media-base-url emacsconf-year "/backstage/assets/redirects/mod/bbb-" (plist-get o :slug) ".html"))
@@ -1250,7 +1260,9 @@ If FORMAT is 'latex, use LaTeX-style escapes instead."
 								(if (eq format 'latex)
 										(concat "\\" (substring (symbol-name name) 1))
 									(concat "${" (substring (symbol-name name) 1) "}")))
-               (or (format "%s" val) "")
+							 (if (eq format 'latex)
+									 (replace-regexp-in-string "_" "\\\\_" (format "%s" val))
+								 (format "%s" val))
                string t t))))
     string))
 

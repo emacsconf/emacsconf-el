@@ -667,9 +667,10 @@ With a prefix argument (\\[universal-argument]), clear the overlay."
 		 nil
 		 filename)
     (shell-command
-		 (format "lualatex -shell-escape %s && pdftk %s.pdf cat 2 output %s &"
+		 (format "lualatex -shell-escape %s && pdftk %s.pdf cat 2 output %s && inkscape --pdf-poppler --export-type=png -w 1280 -h 720 --export-background-opacity=0 --export-text-to-path %s &"
 						 (shell-quote-argument filename)
 						 (shell-quote-argument (file-name-sans-extension filename))
+						 (shell-quote-argument go-live)
 						 (shell-quote-argument go-live)))))
 
 (defun emacsconf-stream-generate-all-checkin-pdfs (&optional info)
@@ -1634,8 +1635,10 @@ International (CC BY-SA 4.0) license. Please observe the guidelines for conduct:
 
 (defun emacsconf-stream-complete-shift ()
 	"Complete a shift ID."
-	(completing-read "Shift: "
-                   (mapcar (lambda (o) (plist-get o :id)) emacsconf-shifts)))
+	(completing-read
+	 "Shift: "
+   (mapcar (lambda (o) (alist-get "ID" o nil nil #'string=)) emacsconf-rtmp-shifts)))
+
 (defun emacsconf-stream-youtube-rtmp-key (shift)
   "Return the RTMP key for SHIFT.
 When called interactively, copy it."
@@ -1796,6 +1799,20 @@ If BACKSTAGE is non-nil, include mod codes and other backstage info."
 		 (copy-sequence events)
 		 :key (lambda (o) (plist-get o :time-iso))
 		 :lessp 'string<)))
+
+;;;###autoload
+(defun emacsconf-stream-youtube-open-dashboard (shift)
+  "Open YouTube dashboard for SHIFT."
+  (interactive (list (emacsconf-stream-complete-shift)))
+	(browse-url
+	 (alist-get
+		"YouTube URL"
+		(seq-find
+		 (lambda (o)
+			 (string= (alist-get "ID" o nil nil #'string=)
+								shift))
+		 emacsconf-rtmp-shifts)
+		nil nil #'string=)))
 
 (provide 'emacsconf-stream)
 ;;; emacsconf-stream.el ends here
