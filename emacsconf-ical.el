@@ -231,7 +231,9 @@ ${markdown}
 			 (if updated (concat "LAST-MODIFIED:" updated))
 			 (emacsconf-ical-fold
 				(emacsconf-replace-plist-in-string
-				 o
+				 (append
+					(list :checkin-channel emacsconf-erc-checkin-channel)
+					o)
 				 (cond
 					((not (plist-get o :video-time)) ; live talk
 					 "DESCRIPTION:Thank you for contributing to ${conf-name} ${conf-year}!
@@ -239,7 +241,8 @@ ${markdown}
 CHECK-IN TIME:
 ${checkin-time-fmt}
 
-Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining ${checkin-channel} on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${checkin-chat-url}
+(set your nick on the login screen or with the \"/nick YourName\" command)
 
 After we connect, you can go to ${bbb-room-with-code} and get ready to do your live presentation at the following time.
 
@@ -262,7 +265,8 @@ If you're having trouble checking in, please contact us at ${help}.
 CHECK-IN TIME:
 ${checkin-time-fmt}
 
-Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining ${checkin-channel} on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${checkin-chat-url}
+(set your nick on the login screen or with the \"/nick YourName\" command)
 
 After we connect, you can go to ${qa-backstage-url-direct} and get ready to go live after your talk.
 
@@ -287,7 +291,8 @@ If you're having trouble checking in, please contact us at ${help}."
 CHECK-IN TIME:
 ${checkin-time-fmt}
 
-Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining #emacsconf-org on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${chat}
+Please check in at least ${checkin-minutes} minutes from your go-live time so that we can help you get settled in. You can check in by joining ${checkin-channel} on Libera.Chat and letting us know you're there. You can use your favorite IRC client or the web chat at ${checkin-chat-url}
+(set your nick on the login screen or with the \"/nick YourName\" command)
 
 After we connect, you can go to ${qa-backstage-url-direct} and get ready to go live.
 GO-LIVE:
