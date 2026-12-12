@@ -963,6 +963,7 @@ ffplay URL
 
 (require 'diary-lib)
 (require 'text-property-search)
+(autoload 'emacsconf-publish-prepare-for-display "emacsconf-publish")
 
 (defun emacsconf-stream-countdown-to-next-talk (&optional slug)
 	"Display a countdown to the next talk."
