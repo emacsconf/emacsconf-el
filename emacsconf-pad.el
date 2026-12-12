@@ -478,8 +478,8 @@ This transcript is automatically generated and contains errors.<br/><br/>
 		</li></ul></li>
 	<li>[ ] OBS - Settings - update the RTMP stream key: <strong>emacsconf-stream-youtube-rtmp-key ${shift-id}</strong></li>
 	<li>[ ] Start recording AND start streaming. (Alt-2, switch to workspace 2; Alt-Shift-2, move something to workspace 2).</li>
-	<li>[ ] Watch the stream with MPV on your local system: <strong>mpv https://live0.emacsconf.org/emacsconf/${track-id}.webm &</strong></li>
-	<li>[ ] Check 480p by viewing it : <strong>mpv https://live0.emacsconf.org/emacsconf/${track-id}-480p.webm &</strong></li>
+	<li>[ ] Watch the stream with MPV on your local system: <strong>mpv https://live0.emacsconf.org/${track-id}.webm &</strong></li>
+	<li>[ ] Check 480p by viewing it : <strong>mpv https://live0.emacsconf.org/${track-id}-480p.webm &</strong></li>
 	<li>[ ] Check YouTube: ${youtube-studio-url} and ${youtube-view-url}</li>
 	<li>[ ] Confirm that the streaming user has connected to Mumble, is in the ${channel} channel, and can hear what we say on Mumble.</li>
 	<li>[ ] Test with a sample video or Q&A session. You can run this command on your local system if you want to do things off-screen: <strong>ssh emacsconf-${track-id}@res.emacsconf.org -p 46668 \"~/bin/track-mpv emacsconf &\"</strong></li>
