@@ -194,6 +194,13 @@ Behavior is modified by `emacsconf-mail-prepare-behavior'."
         (mail-func (plist-get template :function)))
     (funcall mail-func (emacsconf-complete-volunteer) template)))
 
+(defun emacsconf-mail-template-to-tagged-volunteers (tag template)
+  "Prompt for TAG and e-mail TEMPLATE to them."
+  (interactive (list (read-string "Tag: ")
+										 (emacsconf-mail-complete-template-function)))
+  (dolist (volunteer (emacsconf-get-volunteer-info tag))
+		(funcall template volunteer)))
+
 ;; TODO: Figure out how to rewrite this for templates that specify slugs
 ;; (defun emacsconf-mail-template-to-first-group ()
 ;;   "Draft the current template for the first group on the list."
@@ -2080,7 +2087,12 @@ GROUP is (email . (talk talk))"
 			:subject "${conf-name} ${year}: Check-in instructions"
 			:reply-to "${user-email}"
 			:mail-followup-to "${user-email}"
-			:log-note "emacsconf-mail-checkin-instructions-for-attending-speakers: sent check-in information for people who will be there"
+			:log-note
+			(lambda ()
+				(dolist (talk (cdr group))
+					(emacsconf-with-talk-heading talk
+						(emacsconf-schedule-save-emailed-time)))
+				"emacsconf-mail-checkin-instructions-for-attending-speakers: sent check-in information for people who will be there")
 			:body
 			"${email-notes}Hello, ${speakers-short}!
 
@@ -2132,6 +2144,8 @@ ${signature}")
 			 (lambda (o)
 				 (emacsconf-replace-plist-in-string
 					(append (list :base-url emacsconf-base-url
+												:checkin-channel emacsconf-erc-checkin-channel
+												:checkin-url (plist-get o :checkin-chat-url)
 												:check-in
 												(concat
 												 "Before "
@@ -2139,26 +2153,35 @@ ${signature}")
 													(plist-get o :checkin-time)
 													(plist-get o :timezone))
 												 "\n  (this is " (plist-get o :checkin-label) ")")
+												:go-live
+												(concat
+												 "TO GO LIVE AT "
+												 (emacsconf-timezone-strings-combined
+													(plist-get o :live-time)
+													(plist-get o :timezone)))
 												:qa-info-speakers
 												(cond
 												 ((or (plist-get o :live) (null (plist-get o :video-file)))	;; intentionally a live talk
 													(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
-													(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
 													(concat
-													 "Use the moderator code "
-													 (plist-get o :bbb-mod-code)
-													 "\n    for this talk & Q&A BigBlueButton room: "
-													 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
+													 (plist-get o :bbb-room-with-code)
+													 (if (plist-get o :bbb-mod-code)
+															 (concat
+																"\n"
+																"In case it doesn't prefill the moderator code, use this one: "
+																(plist-get o :bbb-mod-code))
+														 "")))
 												 ((string= (plist-get o :qa-type) "none")
 													"Q&A: After the event; we'll collect the questions and e-mail them to you")
 												 ((string= (plist-get o :qa-type) "live")
 													(unless (plist-get o :bbb-room) (error "No BBB room for %s" (plist-get o :slug)))
-													(unless (plist-get o :bbb-mod-code) (error "No BBB mod code for %s" (plist-get o :slug)))
 													(concat
-													 "Use the moderator code "
-													 (plist-get o :bbb-mod-code)
-													 "\n    for this Q&A BigBlueButton room: "
-													 (emacsconf-backstage-url (plist-get o :bbb-backstage))))
+													 (plist-get o :bbb-room-with-code)
+													 (if (plist-get o :bbb-mod-code)
+															 (concat
+																"\n  In case it doesn't prefill the moderator code, use this one: "
+																(plist-get o :bbb-mod-code))
+														 "")))
 												 ((string= (plist-get o :qa-type) "irc")
 													(concat "Q&A: On IRC: #" (plist-get o :channel) " ( " (plist-get o :webchat-url) " )"))
 												 ((string= (plist-get o :qa-type) "pad")
@@ -2166,8 +2189,15 @@ ${signature}")
 												 (t "Q&A: After the event; we'll collect the questions and e-mail them to you")))
 									o)
 					"- ${title}
+
+  CHECK-IN: ${check-in}
+  ${go-live}
+
+  You can check in at ${checkin-channel} on libera.chat using your favorite IRC client or
+  ${checkin-url}
+  (set your nick on the login screen or with the \"/nick YourName\" command)
+
   Info and sched: ${base-url}${url}
-  Check-in: ${check-in}
   Pad: ${pad-url}
   ${qa-info-speakers}"))
 			 (cdr group) "\n\n")))
@@ -2193,7 +2223,12 @@ GROUP is (email . (talk talk))"
 		 :subject "${conf-name} ${year}: Check-in instructions in case you happen to want to join us"
 		 :reply-to "emacsconf-submit@gnu.org, ${email}, ${user-email}"
 		 :mail-followup-to "emacsconf-submit@gnu.org, ${email}, ${user-email}"
-		 :log-note "emacsconf-mail-checkin-instructions-for-nonattending-speakers: sent check-in information for people who will not be there"
+		 :log-note
+			(lambda ()
+				(dolist (talk (cdr group))
+					(emacsconf-with-talk-heading talk
+						(emacsconf-schedule-save-emailed-time)))
+				"emacsconf-mail-checkin-instructions-for-nonattending-speakers: sent check-in information for people who will not be there")
 		 :body
 		 "${email-notes}Hello, ${speakers-short}!
 
@@ -2499,6 +2534,54 @@ ${signature}
 		:base-url emacsconf-base-url
 		:signature user-full-name
 		:user-email user-mail-address)))
+
+(defun emacsconf-mail-template-hosts-before-conference (volunteer)
+  "Hosting process."
+	(interactive)
+	(emacsconf-mail-prepare
+	 (list
+		:subject "${conf-name} ${year}: Hosting process"
+		:body
+		"Thank you for volunteering to host sessions at EmacsConf 2026!
+I hope these quick notes will help us get off the ground smoothly.
+I'll put them at https://pad.emacsconf.org/hosting in case we have any last-minute additions.
+
+Checking in:
+
+- Please check in to #emacsconf-org on libera.chat using your favourite IRC client or https://chat.emacsconf.org/?join=emacsconf,emacsconf-gen,emacsconf-dev,emacsconf-org
+- We'll use Mumble for emergency communications, when we need people's attention and we can't reach people by IRC. If that fails, I'm at sacha@sachachua.com
+- I plan to be online in #emacsconf-org and Mumble at 7:30 AM UTC-5. You don't have to join that early, but you're welcome to keep me company as I warm up the streams and prepare for takeoff.
+- Please use https://pad.emacsconf.org/emacsconf-2026-backstage to call dibs on talks to host
+
+Keeping track of the time:
+
+- https://media.emacsconf.org/2026/backstage should have the latest times under the talk titles. Click on the talk box in the schedule to jump to it. Click on a time to see a basic countdown timer. Note: I don't have any alarms or notifications set up yet.
+- https://gist.githubusercontent.com/yantar92/b561cdd7a8403ebf4554e3dad392545d/raw/5f7ce362d56a8731defcdcc0d65025f38578e913/emacsconf-host.el might be an Emacs-y way to keep track of the time.
+- I'll also try to put reminders in #emacsconf-org and in BigBlueButton rooms.
+
+Opening URLs:
+
+- You'll probably need the BigBlueButton link, the Etherpad, and IRC. You can get those links from the talk's section in https://media.emacsconf.org/2026/backstage .
+- You may want to set pop-up notifications in the BigBlueButton settings.
+
+In case of...:
+
+- Missing speaker or too many issues: That's okay, people can post their questions in the Etherpad and we'll email the speaker afterwards. Let sachac know in #emacsconf-org or Mumble and we can switch the stream to the hallway or the other track.
+- Waiting for people to warm up and ask questions: You can thank the speaker, ask questions of your own, make conversation, remind people they can join. If it might be a technical issue, let sachac know.
+- Q&A finishing early: That's okay, we can switch to emacsconf-stream-countdown-to-next-talk. Let sachac know.
+- Live talk or Q&A running overtime: That's okay. Let people know that they can continue in the BigBlueButton room even when the stream switches to the next talk. Etherpad doesn't have time limits. IRC can have mixed conversations. You can stay with your current Q&A if the next talk is pre-recorded, or you can get ready for the next thing you want to host.
+- Private information accidentally shared: Add ! and a text note to the chat so that we can scrub it out of the recording.
+
+Looking forward to your help getting this show on the road!
+
+Sacha")
+	 (assoc-default "EMAIL" volunteer)
+	 (list
+		:conf-name emacsconf-name
+		:year emacsconf-year
+		)
+	 )
+  )
 
 (defun emacsconf-mail-template-ask-volunteer-for-mailing-address (volunteer)
 	(interactive (list (emacsconf-complete-volunteer)))
